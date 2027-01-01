@@ -2,35 +2,36 @@
 
 lines.json 의 대사를 Gemini 음성으로 녹음하고, 게임이 읽는 voice0~6.bin 으로 묶습니다.
 - 열쇠는 환경 변수 GOOGLE_API_KEY 로만 받습니다. 파일이나 기록에 남기지 않습니다.
-- 이미 녹음한 대사는 건너뜁니다. 사용량 제한에 걸리면 거기까지만 저장하고, 나중에 이어서 합니다.
-- 한 배역의 대사가 모두 녹음돼야 게임에 넣습니다. 그 전까지 그 배역은 voice/base 의 기본 녹음을 그대로 써서,
+- 무료 사용량은 하루 요청 수로 막히므로, 한 배역의 대사 여러 줄을 한 번에 녹음해 voice/raw 에 두고
+  받아쓰기와 쉬는 자리를 맞춰 한 줄씩 자릅니다. 이미 녹음한 묶음은 다시 요청하지 않습니다.
+- 한 배역의 대사가 모두 준비돼야 게임에 넣습니다. 그 전까지 그 배역은 voice/base 의 기본 녹음을 그대로 써서,
   한 인물의 목소리가 중간에 바뀌지 않습니다.
 """
-import base64, hashlib, json, os, pathlib, re, struct, subprocess, sys, time, urllib.error, urllib.request
+import base64, difflib, hashlib, json, os, pathlib, re, struct, subprocess, sys, time, urllib.error, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 MODEL = os.environ.get("GEMINI_TTS_MODEL") or "gemini-3.8-flash-tts"
 KEY = os.environ.get("GOOGLE_API_KEY", "").strip()
 
-# 목소리 이름, 배역 설명
+# 목소리 이름, 기본 말투. 나이나 성별은 말투에 적지 않고 목소리와 높이로 맞춥니다.
 CAST = {
-    "bori": ("Leda", "A brave, cheerful seven-year-old otter detective. Bright, high, childlike voice, full of energy."),
-    "huhu": ("Laomedeia", "A clever, slightly quirky owl inventor. Lively, warm and curious, like a favourite science teacher."),
-    "kong": ("Puck", "A strong but sleepy little turtle boy. Easygoing, a bit goofy, lovable childlike voice."),
-    "toto": ("Zephyr", "A tiny, shy seal pup, about five years old. Soft, high, innocent child voice."),
-    "mei": ("Vindemiatrix", "A kind elderly goat grandmother. Slow, gentle, warm, slightly shaky old voice."),
-    "dalsu": ("Algenib", "An old otter lighthouse keeper telling a bedtime tale. Deep, gravelly, tender grandfather voice."),
-    "peli": ("Sadachbia", "A friendly, flustered pelican postman. Middle-aged, comic, a little out of breath."),
-    "mole": ("Fenrir", "A shy young mole boy in a hard hat. Earnest, a bit nervous."),
-    "whale": ("Achernar", "A lost baby whale, about four years old. Very small, soft, trembling toddler voice."),
-    "whaleM": ("Aoede", "A mother whale who has just found her child. Deep relief, warm and loving."),
+    "bori": ("Leda", "bright, high, playful and brave"),
+    "huhu": ("Laomedeia", "lively, warm, curious, a little quirky"),
+    "kong": ("Puck", "easygoing, sleepy, goofy, high and light"),
+    "dalsu": ("Algenib", "slow, deep, gentle storytelling"),
+    "toto": ("Zephyr", "soft, high, shy and innocent"),
+    "mei": ("Vindemiatrix", "slow, tender, warm"),
+    "peli": ("Sadachbia", "friendly, flustered, slightly out of breath"),
+    "mole": ("Fenrir", "shy, earnest, high and light"),
+    "whale": ("Achernar", "very soft, high, trembling"),
+    "whaleM": ("Aoede", "deeply relieved, warm and loving"),
 }
 MOOD = {
-    "happy": "Delighted, smiling while speaking.", "cheer": "Thrilled and cheering, big energy.", "sad": "Sad, on the verge of tears.",
-    "shake": "Scared but pretending to be brave.", "think": "Thinking aloud, curious.", "look": "Noticing something, hushed and curious.",
-    "point": "Pointing something out with excitement.", "wave": "Friendly greeting.", "nod": "Warm and reassuring.", "": "",
+    "happy": "delighted, smiling", "cheer": "thrilled, cheering", "sad": "sad, close to tears", "shake": "scared but trying to be brave",
+    "think": "thinking aloud", "look": "hushed and curious", "point": "excited, pointing something out", "wave": "friendly greeting", "nod": "reassuring", "": "",
 }
+BATCH = 720  # 한 번에 녹음할 글자 수
 SAY = [("1, 2, 3, 4, 5!", "일, 이, 삼, 사, 오!"), ("1부터 5까지", "일부터 오까지"), ("3번 집", "삼 번 집"),
        ("2번 쳐", "두 번 쳐"), ("3번 쳐", "세 번 쳐"), ("4번 쳐", "네 번 쳐")]
 
@@ -42,8 +43,7 @@ def spoken(text):
 
 
 def style(line):
-    mood = MOOD.get(line.get("a", ""), "")
-    return f"{CAST[line['k']][1]} {mood} Natural Korean, acted like a top Korean animated children's show. Clear for a six-year-old."
+    return ", ".join(filter(None, [CAST[line["k"]][1], MOOD.get(line.get("a", ""), "")]))
 
 
 def name(line):
@@ -51,32 +51,59 @@ def name(line):
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
+def clip(line):
+    return HERE / "gemini" / (name(line) + ".mp3")
+
+
+def plan(lines):
+    """배역마다 이야기 순서대로 묶습니다. 어떤 대사가 이미 있는지와 상관없이 묶음이 늘 같아야 raw 를 다시 쓸 수 있습니다."""
+    out = []
+    for k in CAST:
+        mine = [l for l in lines if l["k"] == k]
+        size = sum(len(l["t"]) for l in mine)
+        parts = max(1, -(-size // BATCH))
+        now, used = [], 0
+        for l in mine:
+            now.append(l)
+            used += len(l["t"])
+            if used >= size / parts:
+                out.append(now)
+                now, used = [], 0
+        if now:
+            out.append(now)
+    return out
+
+
+def raw_path(batch):
+    return HERE / "raw" / (batch[0]["k"] + "-" + hashlib.md5("".join(map(name, batch)).encode()).hexdigest()[:10] + ".mp3")
+
+
 class Limit(Exception):
     pass
 
 
-def request(line):
+def request(batch):
+    parts = [{"text": spoken(l["t"]) + (" <long pause>" if l is not batch[-1] else ""), "speechMetadata": {"style": style(l)}} for l in batch]
     body = {
-        "contents": [{"role": "user", "parts": [{"text": spoken(line["t"]), "speechMetadata": {"style": style(line)}}]}],
-        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": CAST[line["k"]][0]}}},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": CAST[batch[0]["k"]][0]}}},
     }
     req = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
         json.dumps(body).encode(), {"Content-Type": "application/json", "x-goog-api-key": KEY})
     for turn in range(7):
         try:
-            with urllib.request.urlopen(req, timeout=90) as res:
+            with urllib.request.urlopen(req, timeout=300) as res:
                 data = json.load(res)
-            for c in data.get("candidates") or []:
-                for p in (c.get("content") or {}).get("parts") or []:
-                    a = p.get("inlineData") or {}
-                    if a.get("data"):
-                        return base64.b64decode(a["data"]), a.get("mimeType", "")
+            got = [p["inlineData"] for c in data.get("candidates") or [] for p in (c.get("content") or {}).get("parts") or [] if (p.get("inlineData") or {}).get("data")]
+            if got:
+                return b"".join(pcm(base64.b64decode(g["data"]), g.get("mimeType", "")) for g in got)
             time.sleep(4)
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")
             if e.code == 429:
                 if re.search(r"PerDay|per day|daily", msg, re.I):
+                    print(" ".join(re.findall(r'"(?:quotaId|quotaValue)":\s*"([^"]+)"', msg)))
                     raise Limit("오늘 쓸 수 있는 무료 사용량을 다 썼어요.")
                 wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
                 time.sleep(min(70, int(wait.group(1)) + 2 if wait else 15 * (turn + 1)))
@@ -89,15 +116,129 @@ def request(line):
     raise Limit("응답이 계속 늦어서 여기까지만 저장했어요.")
 
 
-def encode(raw, mime, out):
-    if raw[:4] == b"RIFF":
-        src = ["-i", "-"]
-    else:
-        rate = re.search(r"rate=(\d+)", mime)
-        src = ["-f", "s16le", "-ar", rate.group(1) if rate else "24000", "-ac", "1", "-i", "-"]
-    trim = "silenceremove=start_periods=1:start_threshold=-46dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-46dB:start_silence=0.12,areverse"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", *src, "-af", trim + ",loudnorm=I=-17:TP=-1.5:LRA=9", "-ac", "1", "-ar", "24000", "-b:a", "56k",
-                    "-write_xing", "0", "-id3v2_version", "0", str(out)], input=raw, check=True)
+def pcm(raw, mime):
+    """응답 소리를 24kHz 한 채널로 맞춥니다."""
+    rate = re.search(r"rate=(\d+)", mime)
+    src = ["-i", "-"] if raw[:4] == b"RIFF" else ["-f", "s16le", "-ar", rate.group(1) if rate else "24000", "-ac", "1", "-i", "-"]
+    return subprocess.run(["ffmpeg", "-v", "error", *src, "-f", "s16le", "-ac", "1", "-ar", "24000", "-"], input=raw, capture_output=True, check=True).stdout
+
+
+def load(path, rate=24000):
+    import numpy as np
+    return np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"], capture_output=True, check=True).stdout, np.float32)
+
+
+def pitch(a, rate=16000):
+    """말소리 높이의 가운데 값(Hz)."""
+    import numpy as np
+    out = []
+    for i in range(0, len(a) - 1024, 480):
+        x = a[i:i + 1024] - a[i:i + 1024].mean()
+        if np.sqrt((x ** 2).mean()) < 0.03:
+            continue
+        f = np.fft.rfft(x, 4096)
+        c = np.fft.irfft(f * f.conj())[:400]
+        j = 29 + int(np.argmax(c[29:190]))
+        if c[j] > 0.5 * c[0]:
+            out.append(rate / j)
+    return float(np.median(out)) if out else 0.0
+
+
+_asr = None
+
+
+def hear(a):
+    """16kHz 소리를 받아씁니다."""
+    global _asr
+    if _asr is None:
+        import sherpa_onnx
+        d = os.environ.get("ASR_DIR", "asr")
+        _asr = sherpa_onnx.OfflineRecognizer.from_sense_voice(model=d + "/model.int8.onnx", tokens=d + "/tokens.txt", language="ko", use_itn=False, num_threads=2)
+    q = _asr.create_stream()
+    q.accept_waveform(16000, a)
+    _asr.decode_stream(q)
+    return q.result.text
+
+
+def only_ko(t):
+    return re.sub(r"[^가-힣]", "", t)
+
+
+def same(a, b):
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() if a or b else 0.0
+
+
+def split(path, batch):
+    """쉬는 자리에서 조각낸 뒤, 받아쓴 글이 대사와 가장 잘 맞도록 조각을 줄마다 나눠 줍니다. [(시작초, 끝초, 일치도)]"""
+    import numpy as np
+    a = load(path, 16000)
+    hop = 160
+    env = np.array([np.sqrt((a[i:i + 400] ** 2).mean()) for i in range(0, max(1, len(a) - 400), hop)])
+    loud = env > max(0.006, np.percentile(env, 95) * 0.045)
+    chunks, start, quiet = [], None, 0
+    for i, v in enumerate(list(loud) + [False] * 30):
+        if v:
+            start = i if start is None else start
+            quiet = 0
+        elif start is not None:
+            quiet += 1
+            if quiet >= 16:
+                if i - quiet - start >= 6:
+                    chunks.append((start, i - quiet + 1))
+                start, quiet = None, 0
+    text = [only_ko(hear(a[max(0, s * hop - 1600):e * hop + 1600])) for s, e in chunks]
+    want = [only_ko(spoken(l["t"])) for l in batch]
+    N, M = len(chunks), len(batch)
+    best = [[-1e9] * (M + 1) for _ in range(N + 1)]
+    back = [[0] * (M + 1) for _ in range(N + 1)]
+    best[0][0] = 0
+    for j in range(1, M + 1):
+        for i in range(1, N + 1):
+            joined = ""
+            for g in range(i - 1, max(-1, i - 12), -1):
+                joined = text[g] + joined
+                if len(joined) > len(want[j - 1]) * 2 + 12:
+                    break
+                if best[g][j - 1] < -1e8:
+                    continue
+                gap = max((chunks[q + 1][0] - chunks[q][1] for q in range(g, i - 1)), default=0) * 0.01
+                v = best[g][j - 1] + same(joined, want[j - 1]) * (1 + len(want[j - 1]) / 20) - 0.05 * gap
+                if v > best[i][j]:
+                    best[i][j], back[i][j] = v, g
+    if best[N][M] < -1e8:
+        return None
+    out, i = [], N
+    for j in range(M, 0, -1):
+        g = back[i][j]
+        s, e = chunks[g][0] * hop / 16000, chunks[i - 1][1] * hop / 16000
+        out.append((s, e, same("".join(text[g:i]), want[j - 1])))
+        i = g
+    return out[::-1]
+
+
+def cut(path, batch):
+    """묶음을 잘라 줄마다 저장합니다. 높이는 처음에 고른 기본 목소리에 가깝게 맞춥니다."""
+    import numpy as np
+    at = split(path, batch)
+    if not at:
+        return 0
+    mine, goal = pitch(load(path, 16000)), np.median([pitch(load(HERE / "base" / (l["h"] + ".mp3"), 16000)) for l in batch])
+    up = float(np.clip((goal / mine) ** 0.75, 0.88, 1.38)) if mine and goal else 1.0
+    up = 1.0 if abs(up - 1) < 0.05 else up
+    total, ok = duration(path), 0
+    for n, (l, (s, e, score)) in enumerate(zip(batch, at)):
+        if score < 0.5:
+            print("   다시 녹음할 줄:", round(score, 2), l["t"][:30])
+            continue
+        s, e = max(0, s - 0.06, at[n - 1][1] + 0.02 if n else 0), min(total, e + 0.16)
+        f = f"atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS"
+        if up != 1:
+            f += f",asetrate={24000 * up:.0f},aresample=24000,atempo={1 / up:.4f}"
+        f += f",loudnorm=I=-17:TP=-1.5:LRA=9,aresample=24000,afade=t=in:d=0.012,areverse,afade=t=in:d=0.05,areverse"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-af", f, "-ac", "1", "-b:a", "64k", "-write_xing", "0", "-id3v2_version", "0", str(clip(l))], check=True)
+        ok += 1
+    print(f"   {batch[0]['k']}: {ok}/{len(batch)}줄, 높이 {mine:.0f}Hz → 기준 {goal:.0f}Hz (x{up:.2f}), 일치도 평균 {np.mean([x[2] for x in at]):.2f}", flush=True)
+    return ok
 
 
 def duration(path):
@@ -107,13 +248,13 @@ def duration(path):
 
 def pack(lines):
     used = 0
-    done = {k for k in CAST if all((HERE / "gemini" / (name(l) + ".mp3")).exists() for l in lines if l["k"] == k)}
+    done = {k for k in CAST if all(clip(l).exists() for l in lines if l["k"] == k)}
     for c in range(7):
         blob, head = bytearray(), {}
         for l in lines:
             if l["c"] != c:
                 continue
-            g, b = HERE / "gemini" / (name(l) + ".mp3"), HERE / "base" / (l["h"] + ".mp3")
+            g, b = clip(l), HERE / "base" / (l["h"] + ".mp3")
             f = g if l["k"] in done else b
             if not f.exists():
                 continue
@@ -134,15 +275,22 @@ if __name__ == "__main__":
     if "--pack" not in sys.argv:
         if not KEY:
             raise SystemExit("GOOGLE_API_KEY 가 없어요. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요.")
+        (HERE / "raw").mkdir(exist_ok=True)
+        open_ = [b for b in plan(lines) if (not only or b[0]["k"] in only) and not all(clip(l).exists() for l in b)]
         try:
-            order = sorted(lines, key=lambda l: list(CAST).index(l["k"]))
-            for i, l in enumerate(order):
-                out = HERE / "gemini" / (name(l) + ".mp3")
-                if only and l["k"] not in only or out.exists():
-                    continue
-                raw, mime = request(l)
-                encode(raw, mime, out)
-                print(i + 1, "/", len(lines), l["k"], l["t"][:24], flush=True)
+            for b in open_:
+                f = raw_path(b)
+                if not f.exists():
+                    sound = request(b)
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-b:a", "128k", str(f)], input=sound, check=True)
+                    print("녹음:", f.name, len(b), "줄", duration(f), "초", flush=True)
+                if cut(f, b) < len(b):
+                    rest = [l for l in b if not clip(l).exists()]
+                    if len(rest) < len(b):
+                        r = raw_path(rest)
+                        if not r.exists():
+                            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-b:a", "128k", str(r)], input=request(rest), check=True)
+                        cut(r, rest)
         except Limit as e:
             print(e, "나중에 다시 실행하면 이어서 녹음해요.")
     pack(lines)
