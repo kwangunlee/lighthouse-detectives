@@ -3,7 +3,8 @@
 lines.json 의 대사를 Gemini 음성으로 녹음하고, 게임이 읽는 voice0~6.bin 으로 묶습니다.
 - 열쇠는 환경 변수 GOOGLE_API_KEY 로만 받습니다. 파일이나 기록에 남기지 않습니다.
 - 이미 녹음한 대사는 건너뜁니다. 사용량 제한에 걸리면 거기까지만 저장하고, 나중에 이어서 합니다.
-- Gemini 녹음이 없는 대사는 voice/base 의 기본 녹음을 씁니다.
+- 한 배역의 대사가 모두 녹음돼야 게임에 넣습니다. 그 전까지 그 배역은 voice/base 의 기본 녹음을 그대로 써서,
+  한 인물의 목소리가 중간에 바뀌지 않습니다.
 """
 import base64, hashlib, json, os, pathlib, re, struct, subprocess, sys, time, urllib.error, urllib.request
 
@@ -106,23 +107,24 @@ def duration(path):
 
 def pack(lines):
     used = 0
+    done = {k for k in CAST if all((HERE / "gemini" / (name(l) + ".mp3")).exists() for l in lines if l["k"] == k)}
     for c in range(7):
         blob, head = bytearray(), {}
         for l in lines:
             if l["c"] != c:
                 continue
             g, b = HERE / "gemini" / (name(l) + ".mp3"), HERE / "base" / (l["h"] + ".mp3")
-            f = g if g.exists() else b
+            f = g if l["k"] in done else b
             if not f.exists():
                 continue
-            used += g.exists()
+            used += f is g
             d = f.read_bytes()
             head[l["k"] + "|" + l["t"]] = [len(blob), len(d), duration(f)]
             blob += d
         j = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
         j += b" " * (-len(j) % 4)
         (ROOT / f"voice{c}.bin").write_bytes(struct.pack("<I", len(j)) + j + bytes(blob))
-    print(f"묶기 완료: {len(lines)}줄 중 Gemini {used}줄")
+    print(f"묶기 완료: {len(lines)}줄 중 Gemini {used}줄, 바뀐 배역: {", ".join(k for k in CAST if k in done) or "아직 없음"}")
 
 
 if __name__ == "__main__":
@@ -133,7 +135,8 @@ if __name__ == "__main__":
         if not KEY:
             raise SystemExit("GOOGLE_API_KEY 가 없어요. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요.")
         try:
-            for i, l in enumerate(lines):
+            order = sorted(lines, key=lambda l: list(CAST).index(l["k"]))
+            for i, l in enumerate(order):
                 out = HERE / "gemini" / (name(l) + ".mp3")
                 if only and l["k"] not in only or out.exists():
                     continue

@@ -11,6 +11,7 @@ on:
     paths: ["voice/request.txt"]
 permissions:
   contents: write
+  pages: write
 concurrency: voice
 jobs:
   voice:
@@ -24,7 +25,9 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           ONLY: ${{ inputs.only }}
         run: python3 voice/make_voice.py
-      - name: 저장
+      - name: 저장하고 게임에 반영
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "voice-bot"
           git config user.email "voice-bot@users.noreply.github.com"
@@ -33,3 +36,4 @@ jobs:
           git commit -m "Gemini 목소리 갱신"
           git push origin HEAD:master
           git push origin HEAD:gh-pages
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::사이트 갱신 요청이 안 됐어요. 게임에 새 목소리가 안 나오면 알려 주세요."
