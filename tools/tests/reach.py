@@ -1,0 +1,12 @@
+from pw import *
+with sync_playwright() as p:
+    b=launch(p);pg=b.new_page(viewport={'width':430,'height':860});serve(pg);pg.on('pageerror',lambda e:print('E',e))
+    pg.goto('http://g.test/index.html');pg.wait_for_function('window.ready',timeout=150000)
+    print(pg.evaluate('''async()=>{game.auto(false);game.SAVE.voice=false;game.SAVE.ch=6;game.play(6);await game.step(150);
+    const flood=sw=>{const a={x:0,z:10,y:ground(0,10),scale:1,k:'t'},st=.6,seen=new Map(),key=(x,z)=>Math.round(x/st)+','+Math.round(z/st);const q=[[0,10.2,ground(0,10.2)]];seen.set(key(0,10.2),1);const pts=[];while(q.length){const[x,z,y]=q.pop();pts.push([x,z]);for(let i=0;i<8;i++){a.x=x;a.z=z;a.y=y;const g=i*Math.PI/4;let ok=1;for(let s=0;s<4&&ok;s++){ok=tryMove(a,a.x+Math.cos(g)*st/4,a.z+Math.sin(g)*st/4,sw);if(ok){a.y=ground(a.x,a.z,a.y)}}const k=key(a.x,a.z);if(!seen.has(k)){seen.set(k,1);q.push([a.x,a.z,a.y])}}if(pts.length>40000)break}return pts};
+    const W1=flood(false),W2=flood(true);const near=(P,x,z)=>Math.min(...P.map(p=>Math.hypot(p[0]-x,p[1]-z)));
+    const G={peli:[-4.3,43.6,2.9],mei:[25.4,-12.2,2.9],huhu:[-26.6,-25.2,2.8],kong:[-8.4,45.6,2.8],bell:[-7,-4.9,2.6],office:[8.2,-7.4,3.4],mush:[-25.5,-33.5,1.5],light:[4,-41.9,2.8],c1:[-23.6,4.6,2.5],c2:[-35,2.4,2.5],c3:[-18.5,5.5,2.5],cake:[-30,-1.9,1.9],f1:[12.4,4.1,2.5],f2:[30.8,5.7,2.5],f3:[38.3,11.2,2.5],cave:[42.6,16,3],g1:[23.2,-14.4,2.5],g2:[31.2,-14.6,2.5],g3:[34.2,-14.2,2.5],pier:[-2,62.6,2.4],crab:[7.9,36.2,2.8],l1:[3.2,5.2,2.3],l2:[4.6,-12,2.3],l3:[-.9,-20,2.3],dalsu:[4.2,-40.6,3],log:[2.4,-29.5,1]};
+    const bad=[];for(const k in G){const d=near(W1,G[k][0],G[k][1]);if(d>G[k][2]-.4)bad.push([k,d])}
+    const sb=[];W.shells.forEach(([x,z,w],i)=>{const d=near(w?W2:W1,x,z),m=MUSH.some(q=>Math.hypot(q.x-x,q.z-z)<1);if(d>1.0&&!m)sb.push([i,x,z,w||0,+d.toFixed(1)])});
+    /*BRIDGE*/const a={x:11.5,z:4,y:ground(11.5,4),scale:1};let br=[];for(let i=0;i<80;i++){if(!tryMove(a,a.x+.2,a.z,false)){br=['stuck',a.x,a.y];break}a.y=ground(a.x,a.z,a.y)}if(!br.length)br=['crossed',a.x];return JSON.stringify({br,cells:W1.length,swim:W2.length,bad,sb})}'''));
+    pg.evaluate("async()=>{game.tp(4,-41.5);await game.step(10)}");print(pg.evaluate("()=>document.getElementById('bact').textContent"));pg.evaluate("async()=>{game.act();await game.step(75)}");pg.evaluate('()=>game.draw()');pg.screenshot(path='shots/v1.png');pg.evaluate("async()=>{await game.step(90)}");pg.evaluate('()=>game.draw()');pg.screenshot(path='shots/v2.png');b.close()
