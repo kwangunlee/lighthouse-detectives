@@ -1,8 +1,8 @@
 """등대마을 탐정단 목소리 만들기.
 
-lines.json 의 대사를 Gemini 음성으로 녹음하고, 게임이 읽는 voice0~6.bin 으로 묶습니다.
-- 열쇠는 환경 변수 GOOGLE_API_KEY 로만 받습니다. 파일이나 기록에 남기지 않습니다.
-- 무료 사용량은 하루 요청 수로 막히므로, 한 배역의 대사 여러 줄을 한 번에 녹음해 voice/raw 에 두고
+lines.json 의 대사를 Gemini 나 OpenAI 음성으로 녹음하고, 게임이 읽는 voice0~6.bin 으로 묶습니다.
+- VOICE_PROVIDER 로 고릅니다(gemini, openai). 열쇠는 환경 변수 GOOGLE_API_KEY, OPENAI_API_KEY 로만 받습니다.
+- OpenAI 는 한 줄씩 녹음합니다. Gemini 는 요청 수를 아끼려고 한 배역의 대사 여러 줄을 한 번에 녹음해 voice/raw 에 두고
   받아쓰기와 쉬는 자리를 맞춰 한 줄씩 자릅니다. 이미 녹음한 묶음은 다시 요청하지 않습니다.
 - 한 배역의 대사가 모두 준비돼야 게임에 넣습니다. 그 전까지 그 배역은 voice/base 의 기본 녹음을 그대로 써서,
   한 인물의 목소리가 중간에 바뀌지 않습니다.
@@ -11,8 +11,13 @@ import base64, difflib, hashlib, json, os, pathlib, re, struct, subprocess, sys,
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-MODEL = os.environ.get("GEMINI_TTS_MODEL") or "gemini-3.8-flash-tts"
-KEY = os.environ.get("GOOGLE_API_KEY", "").strip()
+PROVIDER = (os.environ.get("VOICE_PROVIDER") or "gemini").strip().lower()
+if PROVIDER not in ("gemini", "openai"):
+    raise SystemExit("VOICE_PROVIDER 는 gemini 나 openai 여야 해요.")
+OPENAI = PROVIDER == "openai"
+MODEL = os.environ.get("OPENAI_TTS_MODEL" if OPENAI else "GEMINI_TTS_MODEL") or ("gpt-4o-mini-tts" if OPENAI else "gemini-3.8-flash-tts")
+KEY_NAME = "OPENAI_API_KEY" if OPENAI else "GOOGLE_API_KEY"
+KEY = os.environ.get(KEY_NAME, "").strip()
 
 # 목소리 이름, 기본 말투. 나이나 성별은 말투에 적지 않고 목소리와 높이로 맞춥니다.
 CAST = {
@@ -31,6 +36,18 @@ MOOD = {
     "happy": "delighted, smiling", "cheer": "thrilled, cheering", "sad": "sad, close to tears", "shake": "scared but trying to be brave",
     "think": "thinking aloud", "look": "hushed and curious", "point": "excited, pointing something out", "wave": "friendly greeting", "nod": "reassuring", "": "",
 }
+OPENAI_CAST = {
+    "bori": ("nova", "A brave, cheerful seven-year-old child detective. Bright, high, energetic."),
+    "huhu": ("fable", "A clever, quirky inventor. Lively, warm and curious."),
+    "kong": ("verse", "An easygoing, sleepy, goofy little boy. High, light voice."),
+    "dalsu": ("onyx", "An old grandfather telling a bedtime tale. Slow, deep, tender."),
+    "toto": ("shimmer", "A tiny, shy five-year-old child. Soft, high, innocent."),
+    "mei": ("sage", "A kind elderly grandmother. Slow, gentle, warm."),
+    "peli": ("ash", "A friendly, flustered mail carrier, a little out of breath."),
+    "mole": ("echo", "A shy, earnest young boy. High, light voice."),
+    "whale": ("coral", "A lost four-year-old child. Very soft, high, trembling."),
+    "whaleM": ("marin", "A mother who has just found her child. Deeply relieved, loving."),
+}
 BATCH = 720  # 한 번에 녹음할 글자 수
 SAY = [("1, 2, 3, 4, 5!", "일, 이, 삼, 사, 오!"), ("1부터 5까지", "일부터 오까지"), ("3번 집", "삼 번 집"),
        ("2번 쳐", "두 번 쳐"), ("3번 쳐", "세 번 쳐"), ("4번 쳐", "네 번 쳐")]
@@ -43,16 +60,24 @@ def spoken(text):
 
 
 def style(line):
+    if OPENAI:
+        mood = MOOD.get(line.get("a", ""), "")
+        return " ".join(filter(None, [OPENAI_CAST[line["k"]][1], f"Right now: {mood}." if mood else "",
+                                      "Speak natural Korean, acted like a Korean animated children's show, clear for a six-year-old. Say only the given line."]))
     return ", ".join(filter(None, [CAST[line["k"]][1], MOOD.get(line.get("a", ""), "")]))
 
 
+def voice(line):
+    return (OPENAI_CAST if OPENAI else CAST)[line["k"]][0]
+
+
 def name(line):
-    raw = "|".join([MODEL, CAST[line["k"]][0], style(line), line["t"]])
+    raw = "|".join([MODEL, voice(line), style(line), line["t"]])
     return hashlib.md5(raw.encode()).hexdigest()[:12]
 
 
 def clip(line):
-    return HERE / "gemini" / (name(line) + ".mp3")
+    return HERE / PROVIDER / (name(line) + ".mp3")
 
 
 def plan(lines):
@@ -86,31 +111,47 @@ def request(batch):
     parts = [{"text": spoken(l["t"]) + (" <long pause>" if l is not batch[-1] else ""), "speechMetadata": {"style": style(l)}} for l in batch]
     body = {
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": CAST[batch[0]["k"]][0]}}},
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": voice(batch[0])}}},
     }
-    req = urllib.request.Request(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
-        json.dumps(body).encode(), {"Content-Type": "application/json", "x-goog-api-key": KEY})
-    for turn in range(7):
+    data = json.loads(send(f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent", body, {"x-goog-api-key": KEY}))
+    got = [p["inlineData"] for c in data.get("candidates") or [] for p in (c.get("content") or {}).get("parts") or [] if (p.get("inlineData") or {}).get("data")]
+    if not got:
+        raise Limit("Gemini 가 소리를 돌려주지 않았어요.")
+    return b"".join(pcm(base64.b64decode(g["data"]), g.get("mimeType", "")) for g in got)
+
+
+def request_openai(line):
+    body = {"model": MODEL, "voice": voice(line), "input": spoken(line["t"]), "instructions": style(line), "response_format": "wav"}
+    return send("https://api.openai.com/v1/audio/speech", body, {"Authorization": "Bearer " + KEY})
+
+
+def send(url, body, headers):
+    """잠깐 막힌 것과 오늘 한도가 끝난 것을 구분합니다. 하루 한도라는 표시가 있어도 한 번은 쉬었다가 다시 해 봅니다."""
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+    daily = 0
+    for turn in range(9):
         try:
             with urllib.request.urlopen(req, timeout=300) as res:
-                data = json.load(res)
-            got = [p["inlineData"] for c in data.get("candidates") or [] for p in (c.get("content") or {}).get("parts") or [] if (p.get("inlineData") or {}).get("data")]
-            if got:
-                return b"".join(pcm(base64.b64decode(g["data"]), g.get("mimeType", "")) for g in got)
-            time.sleep(4)
+                return res.read()
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")
+            if "insufficient_quota" in msg:
+                raise Limit("OpenAI 계정에 충전된 금액이 없어요. platform.openai.com 의 Billing 에서 충전해 주세요.")
             if e.code == 429:
-                if re.search(r"PerDay|per day|daily", msg, re.I):
-                    print(" ".join(re.findall(r'"(?:quotaId|quotaValue)":\s*"([^"]+)"', msg)))
-                    raise Limit("오늘 쓸 수 있는 무료 사용량을 다 썼어요.")
+                ids = re.findall(r'"quota(?:Id|Value)":\s*"([^"]+)"', msg)
                 wait = re.search(r'"retryDelay":\s*"(\d+)', msg)
-                time.sleep(min(70, int(wait.group(1)) + 2 if wait else 15 * (turn + 1)))
+                wait = min(70, int(wait.group(1)) + 2) if wait else min(70, 15 * (turn + 1))
+                print("   잠시 막힘:", " ".join(ids) or msg[:200].replace("\n", " "), f"/ {wait}초 쉼", flush=True)
+                daily += any("PerDay" in x for x in ids)
+                if daily >= 3:
+                    raise Limit("오늘 쓸 수 있는 무료 사용량을 다 썼어요.")
+                time.sleep(wait)
             elif e.code in (500, 502, 503, 504):
                 time.sleep(5 * (turn + 1))
+            elif e.code in (401, 403):
+                raise SystemExit(f"열쇠를 확인해 주세요({KEY_NAME}). 응답 {e.code}")
             else:
-                raise SystemExit(f"Gemini 오류 {e.code}: {msg[:600]}")
+                raise SystemExit(f"음성 서비스 오류 {e.code}: {msg[:600]}")
         except (urllib.error.URLError, TimeoutError):
             time.sleep(5 * (turn + 1))
     raise Limit("응답이 계속 늦어서 여기까지만 저장했어요.")
@@ -216,26 +257,75 @@ def split(path, batch):
     return out[::-1]
 
 
+def tune(paths, batch):
+    """녹음 높이를 처음에 고른 기본 목소리 쪽으로 옮길 비율."""
+    import numpy as np
+    mine = float(np.median([p for p in (pitch(load(f, 16000)) for f in paths) if p] or [0]))
+    goal = float(np.median([pitch(load(HERE / "base" / (l["h"] + ".mp3"), 16000)) for l in batch]))
+    up = float(np.clip((goal / mine) ** 0.75, 0.88, 1.38)) if mine and goal else 1.0
+    if batch[0]["k"] in ("bori", "kong", "toto", "mole", "whale"):  # 아이 역할은 더 낮추지 않습니다
+        up = max(1.0, up)
+    return mine, goal, 1.0 if abs(up - 1) < 0.05 else up
+
+
+def finish(src, out, up, s=0, e=None):
+    f = (f"atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS" if e else
+         "silenceremove=start_periods=1:start_threshold=-46dB:start_silence=0.04,areverse,silenceremove=start_periods=1:start_threshold=-46dB:start_silence=0.12,areverse")
+    if up != 1:
+        f += f",asetrate={24000 * up:.0f},aresample=24000,atempo={1 / up:.4f}"
+    f += ",loudnorm=I=-17:TP=-1.5:LRA=9,aresample=24000,afade=t=in:d=0.012,areverse,afade=t=in:d=0.05,areverse"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", "aresample=24000," + f, "-ac", "1", "-b:a", "64k", "-write_xing", "0", "-id3v2_version", "0", str(out)], check=True)
+
+
+def one_by_one(lines):
+    """OpenAI: 한 줄씩 녹음하고, 대사와 많이 다르면 한 번 더 녹음합니다."""
+    for k in CAST:
+        mine = [l for l in lines if l["k"] == k]
+        if not mine or all(clip(l).exists() for l in mine):
+            continue
+        raws, marks = [], []
+        for l in mine:
+            f = HERE / "raw" / f"openai-{k}-{name(l)}.mp3"
+            best = None
+            while not f.exists():
+                sound = request_openai(l)
+                tmp = f.with_suffix(".tmp.mp3")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "-", "-ar", "24000", "-ac", "1", "-b:a", "96k", str(tmp)], input=sound, check=True)
+                q = same(only_ko(hear(load(tmp, 16000))), only_ko(spoken(l["t"])))
+                if best is None and q < 0.75:
+                    best = q
+                    tmp.replace(f.with_suffix(".first.mp3"))
+                    continue
+                first = f.with_suffix(".first.mp3")
+                if best is not None and best > q:
+                    first.replace(f)
+                    tmp.unlink()
+                else:
+                    tmp.replace(f)
+                    first.unlink(missing_ok=True)
+                marks.append(max(q, best or 0))
+            raws.append(f)
+        at, goal, up = tune(raws, mine)
+        for l, f in zip(mine, raws):
+            finish(f, clip(l), up)
+        score = f", 일치도 평균 {sum(marks) / len(marks):.2f}, 가장 낮은 값 {min(marks):.2f}" if marks else ""
+        print(f"   {k}: {len(mine)}줄, 높이 {at:.0f}Hz → 기준 {goal:.0f}Hz (x{up:.2f}){score}", flush=True)
+
+
 def cut(path, batch):
     """묶음을 잘라 줄마다 저장합니다. 높이는 처음에 고른 기본 목소리에 가깝게 맞춥니다."""
     import numpy as np
     at = split(path, batch)
     if not at:
         return 0
-    mine, goal = pitch(load(path, 16000)), np.median([pitch(load(HERE / "base" / (l["h"] + ".mp3"), 16000)) for l in batch])
-    up = float(np.clip((goal / mine) ** 0.75, 0.88, 1.38)) if mine and goal else 1.0
-    up = 1.0 if abs(up - 1) < 0.05 else up
+    mine, goal, up = tune([path], batch)
     total, ok = duration(path), 0
     for n, (l, (s, e, score)) in enumerate(zip(batch, at)):
         if score < 0.5:
             print("   다시 녹음할 줄:", round(score, 2), l["t"][:30])
             continue
         s, e = max(0, s - 0.06, at[n - 1][1] + 0.02 if n else 0), min(total, e + 0.16)
-        f = f"atrim={s:.3f}:{e:.3f},asetpts=PTS-STARTPTS"
-        if up != 1:
-            f += f",asetrate={24000 * up:.0f},aresample=24000,atempo={1 / up:.4f}"
-        f += f",loudnorm=I=-17:TP=-1.5:LRA=9,aresample=24000,afade=t=in:d=0.012,areverse,afade=t=in:d=0.05,areverse"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-af", f, "-ac", "1", "-b:a", "64k", "-write_xing", "0", "-id3v2_version", "0", str(clip(l))], check=True)
+        finish(path, clip(l), up, s, e)
         ok += 1
     print(f"   {batch[0]['k']}: {ok}/{len(batch)}줄, 높이 {mine:.0f}Hz → 기준 {goal:.0f}Hz (x{up:.2f}), 일치도 평균 {np.mean([x[2] for x in at]):.2f}", flush=True)
     return ok
@@ -265,19 +355,22 @@ def pack(lines):
         j = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
         j += b" " * (-len(j) % 4)
         (ROOT / f"voice{c}.bin").write_bytes(struct.pack("<I", len(j)) + j + bytes(blob))
-    print(f"묶기 완료: {len(lines)}줄 중 Gemini {used}줄, 바뀐 배역: {", ".join(k for k in CAST if k in done) or "아직 없음"}")
+    print(f"묶기 완료: {len(lines)}줄 중 {PROVIDER} {used}줄, 바뀐 배역: {", ".join(k for k in CAST if k in done) or "아직 없음"}")
 
 
 if __name__ == "__main__":
     lines = json.loads((HERE / "lines.json").read_text("utf-8"))
-    (HERE / "gemini").mkdir(exist_ok=True)
+    (HERE / PROVIDER).mkdir(exist_ok=True)
     only = set(filter(None, os.environ.get("ONLY", "").replace(" ", "").split(",")))
     if "--pack" not in sys.argv:
         if not KEY:
-            raise SystemExit("GOOGLE_API_KEY 가 없어요. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요.")
+            raise SystemExit(KEY_NAME + " 가 없어요. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요.")
         (HERE / "raw").mkdir(exist_ok=True)
         open_ = [b for b in plan(lines) if (not only or b[0]["k"] in only) and not all(clip(l).exists() for l in b)]
         try:
+            if OPENAI:
+                one_by_one([l for l in lines if not only or l["k"] in only])
+                open_ = []
             for b in open_:
                 f = raw_path(b)
                 if not f.exists():

@@ -27,14 +27,16 @@
 
 서버나 빌드 없이 정적 호스팅에서 동작합니다. 진행 상황은 브라우저의 `lighthouse-detectives:v1`에 저장합니다.
 
-## 목소리 바꾸기 (Gemini)
+## 목소리 바꾸기
 
-지금 대사 144줄은 무료 음성 엔진 Supertonic 3로 만들었습니다. Gemini 음성으로 다시 녹음하려면 다음 순서로 합니다.
+지금 대사 144줄은 무료 음성 엔진 Supertonic 3로 만들었습니다. Gemini나 OpenAI 음성으로 다시 녹음할 수 있습니다.
 
-1. 이 저장소의 Settings > Secrets and variables > Actions에서 `GOOGLE_API_KEY`를 등록합니다.
-2. Actions > ‘목소리 녹음’ > Run workflow를 누릅니다. 일부 배역만 다시 만들려면 `bori,toto`처럼 적습니다.
-3. 녹음이 끝나면 `voice0~6.bin`이 바뀌고 게임에 반영됩니다. 사용량 제한에 걸리면 거기까지만 저장하고, 다시 실행하면 이어서 녹음합니다. 무료 한도는 하루 요청 수로 정해져서, 배역별로 여러 줄을 한 번에 녹음한 뒤(`voice/raw`) 자동으로 한 줄씩 자릅니다. 한 배역의 대사가 모두 녹음된 뒤에 그 배역의 목소리가 바뀝니다.
+1. 이 저장소의 Settings > Secrets and variables > Actions에 열쇠를 등록합니다. Gemini는 `GOOGLE_API_KEY`, OpenAI는 `OPENAI_API_KEY`입니다.
+2. Actions > ‘목소리 녹음’ > Run workflow에서 음성 서비스를 고릅니다. 일부 배역만 다시 만들려면 `bori,toto`처럼 적습니다.
+3. 한 배역의 대사가 모두 녹음되면 그 배역의 목소리가 바뀌고 게임에 반영됩니다. 중간에 멈춰도 녹음한 것은 저장되고, 다시 실행하면 이어서 합니다.
 
-열쇠는 코드나 게임 파일에 들어가지 않습니다. 배역별 목소리와 연기 지시는 `voice/make_voice.py`의 `CAST`에서 고칩니다.
+Gemini는 요청 수를 아끼려고 배역별로 여러 줄을 한 번에 녹음한 뒤 자동으로 자릅니다. OpenAI는 한 줄씩 녹음하며 이용료가 듭니다. OpenAI가 쓰는 `gpt-4o-mini-tts`는 2027년 1월 6일에 종료될 예정이라, 그 뒤에는 새로 녹음할 수 없습니다. 이미 녹음한 파일은 계속 쓸 수 있습니다.
+
+열쇠는 코드나 게임 파일에 들어가지 않습니다. 배역별 목소리와 말투는 `voice/make_voice.py`의 `CAST`, `OPENAI_CAST`에서 고칩니다.
 
 배역 이름: `bori` 보리, `huhu` 후후 박사, `kong` 콩이, `toto` 토토, `mei` 메이 할머니, `dalsu` 달수 할아버지, `peli` 펠리 아저씨, `mole` 두리, `whale` 뭉게, `whaleM` 엄마 고래
