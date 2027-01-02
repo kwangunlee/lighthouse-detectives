@@ -56,7 +56,7 @@
 
 ## 목소리 바꾸기
 
-대사 270줄의 기본 목소리는 무료 음성 엔진 Supertonic 3로 만들었습니다. 배역별로 Gemini나 OpenAI 음성으로 다시 녹음하면 그 목소리로 바뀝니다. 녹음이 끝난 배역은 `voice/gemini/tone.json`에서 볼 수 있습니다.
+대사 270줄은 모두 Gemini 음성으로 녹음했습니다. 새로 더한 대사는 녹음하기 전까지 무료 음성 엔진 Supertonic 3로 만든 기본 목소리(`voice/base/`)로 나옵니다. 녹음이 끝난 배역은 `voice/gemini/tone.json`에서 볼 수 있습니다.
 
 1. 이 저장소의 Settings > Secrets and variables > Actions에 열쇠를 등록합니다. Gemini는 `GOOGLE_API_KEY`, OpenAI는 `OPENAI_API_KEY`입니다.
 2. Actions > ‘목소리 녹음’ > Run workflow에서 음성 서비스를 고릅니다. 일부 배역만 다시 만들려면 `bori,toto`처럼 적습니다.
