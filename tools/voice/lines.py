@@ -1,16 +1,17 @@
 import re,json
-s=open('/home/claude/v2/story.js').read();K='bori huhu kong peli mei toto mole dalsu crab whale whaleM'.split();L={};C={};ACT={}
+s=open('/home/claude/v2/story.js').read()+'\n'+open('/home/claude/v2/open.js').read();K='bori huhu kong peli mei toto mole dalsu crab whale whaleM'.split();L={};C={};ACT={}
 # chapter boundaries
 fn=[('prologue',0),('ch1',1),('ch2',2),('ch3',3),('ch4',4),('ch5',5)];pos=sorted((s.index('async function %s()'%f),i) for f,i in fn)
 def ch(p):
     r=6
     for a,i in pos:
         if p>=a:r=i
-    e=s.index('async function roam()');return r if pos[0][0]<=p<e else 6
+    e=s.index('async function roam(');return r if pos[0][0]<=p<e else 6
 def add(k,t,p):
     if re.search('[가-힣]',t):L.setdefault((k,t),ch(p))
 J="'((?:[^'\\\\]|\\\\.)*)'";k_="'(%s)'"%'|'.join(K)
 for m in re.finditer(r"(?:say|quick|hint)\(%s,%s"%(k_,J),s):add(m[1],m[2],m.start())
+for m in re.finditer(r"hint\(%s,\w+\?%s:%s"%(k_,J,J),s):add(m[1],m[2],m.start());add(m[1],m[3],m.start())
 for m in re.finditer(r"\[%s,%s"%(k_,J),s):add(m[1],m[2],m.start())
 for m in re.finditer(r"k:%s,(?:t|[a-z]+:[^{}]*?t):%s"%(k_,J),s):add(m[1],m[2],m.start())
 for m in re.finditer(r"t:%s,k:%s"%(J,k_),s):add(m[2],m[1],m.start())

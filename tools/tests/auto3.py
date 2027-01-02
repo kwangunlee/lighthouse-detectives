@@ -16,6 +16,13 @@ with sync_playwright() as p:
     while time.time()-t0<float(sys.argv[5] if len(sys.argv)>5 else 250):
         pg.evaluate('async()=>await game.step(18)')
         st=pg.evaluate('''()=>({film:game.film,txt:document.getElementById('txt').textContent,full:!document.getElementById('low').hidden,pick:!document.getElementById('pick').hidden,win:!document.getElementById('win').hidden,tap:game.tap,busy:game.busy,goals:game.goals,act:!document.getElementById('bact').hidden,q:document.getElementById('qt').textContent,fade:document.getElementById('fade').classList.contains('on'),drag:!!onDrag,pz:!!PZ,ch:game.SAVE.ch,now:NOW,cred:!document.getElementById('cred').hidden,who:document.getElementById('who').textContent})''')
+        if len(sys.argv)>6 and st['now']==6 and not st['fade'] and st['ch']<6: # HUB
+            pg.evaluate('async()=>await game.step(40)');snap('자유 시간 '+st['q'])
+            lab=pg.evaluate("async()=>{game.tp(BPOS[0]+1.2,BPOS[1]+1.2);await game.step(10);const t=document.getElementById('bact').textContent;game.act();await game.step(4);const b=document.querySelector('[data-a=cont]');const r=t+' / '+(b?b.textContent:'없음');b&&b.click();return r}");print('  별 지도',lab,flush=True)
+            for _ in range(80):
+                pg.evaluate('async()=>{await game.step(6);await new Promise(r=>setTimeout(r,20))}')
+                if pg.evaluate("()=>NOW<6&&!document.getElementById('fade').classList.contains('on')"):break
+            last='';continue
         if st['now']!=ch and not st['fade']:
             print('CHAPTER',ch,'->',st['now'],round(time.time()-t0),flush=True)
             if len(sys.argv)>6 and st['now']<6:ch=st['now'];last='';continue  # FULL
@@ -26,6 +33,7 @@ with sync_playwright() as p:
         if k2 not in SEEN and (not st['film'] or st['pick'] or st['tap'] or random.random()<.12) and not st['win'] and not st['cred'] and st['now']<6:
             SEEN.add(k2)
             if not st['film']:pg.evaluate('async()=>await game.step(70)')
+            if pg.evaluate('()=>NOW')!=st['now']:continue
             SIG='''()=>({q:document.getElementById('quest').hidden?'':document.getElementById('qt').textContent,x:game.P?Math.round(game.P.x*10)/10:0,z:game.P?Math.round(game.P.z*10)/10:0,g:game.goals.map(a=>a.map(v=>Math.round(v*2)/2)+'').sort().join('|'),c:game.P&&!!game.P.carry,t:game.tap||0,v:Object.entries(N).filter(([k,n])=>n.o.visible&&!/duck/.test(k)).map(a=>a[0]).sort().join(),st:game.SAVE.stars,sl:[...document.querySelectorAll('#slots i.on')].length,pk:!document.getElementById('pick').hidden})'''
             A=pg.evaluate(SIG);how=random.choice(['home','out','reload'])
             if how=='home':pg.evaluate('async()=>{game.home();await game.step(10);document.getElementById("bgo").click()}')

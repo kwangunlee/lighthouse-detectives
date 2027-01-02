@@ -1,10 +1,16 @@
 // 마을, 캐릭터, 카메라
 let A={},PM={},W,WH,Hm;const COL=[],SPEC={};
 const world=new T.Group();scene.add(world);
+let RIDE=null,INSIDE=false;
+/* 먼바다 섬: k 이름표, n 이름, 자리, 반지름, 언덕 높이, 모양 */
+const ISLES=[{k:'palm',n:'야자나무 섬',x:-104,z:46,r:12,t:.5,p:.7},{k:'bounce',n:'통통섬',x:101,z:52,r:11,t:.35,p:2.1},{k:'gull',n:'갈매기섬',x:90,z:-80,r:9.5,t:2.3,p:4.0}];
+const sst=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+function isleH(x,z){let h=-4;for(const I of ISLES){const dx=x-I.x,dz=z-I.z;if(Math.abs(dx)>I.r*1.8||Math.abs(dz)>I.r*1.8)continue;const a=Math.atan2(dx,dz),d=Math.hypot(dx,dz)*(1+.10*Math.sin(3*a+I.p)+.05*Math.sin(5*a+I.p*2)),q=-3.2+4.5*(1-sst(I.r*.6,I.r*1.28,d))+I.t*Math.exp(-((d/(I.r*.42))**2));h=Math.max(h,q)}return h}
+const isleNear=(x,z)=>ISLES.some(I=>Math.hypot(x-I.x,z-I.z)<I.r*1.9);
 /* ---------- 땅 높이 ---------- */
 function Hraw(x,z){const S=W.S,N=W.N,u=clamp((x+S)/(2*S)*(N-1),0,N-1.001),v=clamp((z+S)/(2*S)*(N-1),0,N-1.001),i=u|0,j=v|0,a=u-i,b=v-j,q=j*N+i;return lerp(lerp(Hm[q],Hm[q+1],a),lerp(Hm[q+N],Hm[q+N+1],a),b)}
 const BR={x:19,z:4,y:0};const brY=x=>BR.y+.95*Math.sin(Math.PI*clamp((x-BR.x)/9.6+.5))+.11;
-function ground(x,z,y=99){let h=Hraw(x,z);if(Math.abs(x-BR.x)<4.9&&Math.abs(z-BR.z)<1.45){const b=brY(x);if(y>b-.8)h=Math.max(h,b)}
+function ground(x,z,y=99){if(x>200)return 0;if(Math.abs(x)>76||Math.abs(z)>76)return isleH(x,z);let h=Hraw(x,z);if(Math.abs(x-BR.x)<4.9&&Math.abs(z-BR.z)<1.45){const b=brY(x);if(y>b-.8)h=Math.max(h,b)}
   if(Math.abs(x+2)<1.6&&z>48.3&&z<65.6&&y>.2)h=Math.max(h,.96);
   const r=Math.hypot(x-4,z+46);if(r<3.2&&false)h+=.9;return h}
 /* ---------- 마을 세우기 ---------- */
@@ -27,7 +33,7 @@ async function buildWorld(buf){const q=unpack(buf);W=q.h;const hq=q.get(Uint16Ar
   gg.setAttribute('position',new T.Float32BufferAttribute(gp,3));gg.setIndex(gi);const of=new Float32Array(gn*4);for(let i=0;i<gn;i++){const k=i/gn;of.set([(i*.754877666)%1,(i*.569840291)%1,Math.random(),Math.random()],i*4)}gg.setAttribute('o',new T.InstancedBufferAttribute(of,4));gg.instanceCount=gn;
   GRASS.uniforms.ht.value=ht;GRASS.uniforms.gt.value=img;const gr=new T.Mesh(gg,GRASS);gr.frustumCulled=false;gr.receiveShadow=true;world.add(gr);SPEC.grass=gr;
   // 건물과 나무
-  const by={};for(const[n,x,z,ry,s,dy]of W.inst){const g=/^h\d/.test(n)?9:/^(tree|pine|palm)/.test(n)?22:38,k=n+'|'+Math.floor((x+75)/g)+'|'+Math.floor((z+75)/g);(by[k]=by[k]||[]).push([x,z,ry,s,dy])}
+  W.inst=W.inst.filter(i=>!(i[0]==='boat'&&i[2]>57));const by={};for(const[n,x,z,ry,s,dy]of W.inst){const g=/^h\d/.test(n)?9:/^(tree|pine|palm)/.test(n)?22:38,k=n+'|'+Math.floor((x+75)/g)+'|'+Math.floor((z+75)/g);(by[k]=by[k]||[]).push([x,z,ry,s,dy])}
   const mx=new T.Matrix4(),qq=new T.Quaternion(),Y=V3(0,1,0);BR.y=(Hraw(14.3,4)+Hraw(23.7,4))/2-.08;
   for(const k in by){const n=k.split('|')[0],L=by[k];for(const nn of[n,n+'_g',n+'_l']){if(!PM[nn])continue;const lo=nn.endsWith('_l');const leaf=/^(tree|palm|pine|bush)/.test(n),mat=nn.endsWith('_g')?(n==='lamp'?MAT.glow:n==='lighthouse'?LAMPG:MAT.glass):leaf?MAT.leaf:/^fl\d/.test(n)?MAT.flower:/^(bridge|pier|fountain|lighthouse|cave)$/.test(n)?MAT.item:MAT.prop;
       const m=new T.InstancedMesh(PM[nn].g,mat,L.length),bb=new T.Box3();L.forEach(([x,z,ry,s,dy],i)=>{let y=Hraw(x,z)+dy;if(n==='bridge')y=BR.y;if(n==='pier')y=0;if(n==='boat')y=z>54?-.32:y-.05;if(n==='lighthouse')y=Hraw(4,-43)-.05;if(/^h\d|office/.test(n))y=Math.min(Hraw(x-1.5,z),Hraw(x+1.5,z),Hraw(x,z+1.8),Hraw(x,z))-.06;
@@ -49,12 +55,12 @@ const PXR={value:800};
 function label(t,w,h,c){const k=document.createElement('canvas');k.width=w;k.height=h;const x=k.getContext('2d');x.font=`${h*.78}px Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillStyle=c;x.fillText(t,w/2,h*.54,w*.96);const q=new T.CanvasTexture(k);q.encoding=T.sRGBEncoding;q.anisotropy=4;return q}
 /* ---------- 바다, 잔디, 등대 불빛 재질 ---------- */
 const FOGU={fc:{value:new T.Color()},fn:{value:40},ff:{value:160}};
-const WAT=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:U.t,ht:{value:null},sd:SKY.uniforms.sd,sc:SKY.uniforms.sc,sk:SKY.uniforms.b,hz:SKY.uniforms.c,dk:{value:new T.Color('#0f7fae')},sh:{value:new T.Color('#4fd8de')},am:{value:1},...FOGU},
+const WAT=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:U.t,ht:{value:null},sd:SKY.uniforms.sd,sc:SKY.uniforms.sc,sk:SKY.uniforms.b,hz:SKY.uniforms.c,dk:{value:new T.Color('#0f7fae')},sh:{value:new T.Color('#4fd8de')},am:{value:1},isl:{value:ISLES.map(I=>new T.Vector4(I.x,I.z,I.r,0))},isp:{value:ISLES.map(I=>new T.Vector2(I.p,0))},...FOGU},
   vertexShader:'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}',
-  fragmentShader:`varying vec3 w;uniform float t,am,fn,ff;uniform sampler2D ht;uniform vec3 sd,sc,sk,hz,dk,sh,fc;
+  fragmentShader:`varying vec3 w;uniform float t,am,fn,ff;uniform sampler2D ht;uniform vec3 sd,sc,sk,hz,dk,sh,fc;uniform vec4 isl[3];uniform vec2 isp[3];
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
   float wv(vec2 p){return n(p*.55+t*vec2(.35,.22))*.6+n(p*1.3-t*vec2(.3,.45))*.3+n(p*3.1+t*vec2(.7,-.5))*.13;}
-  void main(){vec2 uv=(w.xz+75.)/150.;float g=-4.;if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.)g=texture2D(ht,uv).r;float dp=-g;float ds=length(cameraPosition-w);
+  void main(){vec2 uv=(w.xz+75.)/150.;float g=-4.;if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.)g=texture2D(ht,uv).r;for(int i=0;i<3;i++){vec2 q=w.xz-isl[i].xy;float R=isl[i].z,an=atan(q.x,q.y),d=length(q)*(1.+.10*sin(3.*an+isp[i].x)+.05*sin(5.*an+isp[i].x*2.));g=max(g,-3.2+4.5*(1.-smoothstep(R*.6,R*1.28,d)));}float dp=-g;float ds=length(cameraPosition-w);
   float e=.12+ds*.004;float a=wv(w.xz),b=wv(w.xz+vec2(e,0.)),c=wv(w.xz+vec2(0.,e));float fl=1./(1.+ds*.022);vec3 N=normalize(vec3((a-b)/e*.30*fl,1.,(a-c)/e*.30*fl));vec3 V=normalize(cameraPosition-w);
   float fr=.03+.55*pow(1.-max(dot(V,N),0.),4.);vec3 col=mix(sh,dk,smoothstep(.1,2.7,dp+a*.5-.2))*am;col=mix(col,mix(hz,sk,.55),fr*.8);vec3 H=normalize(V+sd);col+=sc*pow(max(dot(N,H),0.),260.)*2.4*fl;
   float band=dp*3.1-t*.55+n(w.xz*.7)*1.6;float fo=smoothstep(.72,.95,fract(band))*smoothstep(1.5,.15,dp)*smoothstep(.25,.6,n(w.xz*2.2+t*.2));fo=max(fo,smoothstep(.20,.02,dp+sin(t*1.1+w.x*.3)*.05+(n(w.xz*2.6+t*.3)-.5)*.16));col=mix(col,vec3(.97,1.,1.)*(am*.75+.25),clamp(fo,0.,1.)*.85);
@@ -136,7 +142,7 @@ class Actor{
     let by=0,bx=.02+run*.16,bz=0,hx=Math.sin(t*1.3)*.025-run*.1,hy=Math.sin(t*.45)*.13*(1-run),hz=Math.sin(t*.8)*.03,rel=bird?.10:.38,ax=s*run*.85,lx=s*run*.95;
     by=Math.abs(c)*run*.075+Math.sin(t*2)*.006;if(bird){bz=s*run*.14;rel+=run*.3+Math.sin(t*2)*.02}
     let aL=[-ax*(bird?.2:1),0,-rel],aR=[ax*(bird?.2:1),0,rel];
-    if(this.air){aL=[-.3,0,bird?1.1+Math.sin(t*(this.glide?16:10))*.55:1.0];aR=[-.3,0,-aL[2]];lx=.5;hx-=.12}
+    if(this.air||this.hov){if(this.hov)this.glide=true;aL=[-.3,0,bird?1.1+Math.sin(t*(this.glide?16:10))*.55:1.0];aR=[-.3,0,-aL[2]];lx=.5;hx-=.12}
     if(this.swim){bx=1.05;by=-.12+Math.sin(t*3)*.05;hx=-.85;aL=[-1.2+Math.sin(t*5)*.7,0,.9];aR=[-1.2+Math.sin(t*5)*.7,0,-.9];lx=Math.sin(t*9)*.5}
     if(this.talk>0){hx+=Math.sin(t*9)*.05;hz+=Math.sin(t*3.1)*.06;aR[0]-=.55+Math.sin(t*4.3)*.28;aR[2]-=.15;aL[0]-=.12+Math.sin(t*3.7+1)*.12}
     if(this.carry){aL=[-1.45,0,.18];aR=[-1.45,0,-.18]}
@@ -170,9 +176,9 @@ function collide(p,r,y){for(const c of COL){const dx=p.x-c.x,dz=p.z-c.z;if(Math.
 const MUSH=[],LEAF=[];
 function hitHouse(x,y,z){for(const c of COL){if(!c.box){if(c.r>1.5&&Math.hypot(x-c.x,z-c.z)<c.r+.5&&y<ground(c.x,c.z)+(c.r>3&&c.z<-40?17:c.r>2.5?3:5))return true;continue}if(c.w<1.5||c.d<1.5)continue;const dx=x-c.x,dz=z-c.z;if(Math.abs(dx)>6||Math.abs(dz)>6)continue;const cs=Math.cos(c.ry),sn=Math.sin(c.ry);if(Math.abs(dx*cs-dz*sn)<c.w+.75&&Math.abs(dx*sn+dz*cs)<c.d+.75&&y<ground(c.x,c.z)+5.6)return true}return false}
 function tryMove(a,nx,nz,swimmer){const p={x:nx,z:nz};collide(p,.34*a.scale,a.y);const g=ground(p.x,p.z,a.y),d=Math.hypot(p.x-a.x,p.z-a.z);
-  if(g<-.42&&!swimmer)return false;if(Math.hypot(p.x,p.z)>73)return false;if(g-a.y>.22+d*1.15&&g>a.y+.3)return false;a.x=p.x;a.z=p.z;return true}
+  if(g<-.42&&!swimmer)return false;if(p.x<200&&Math.hypot(p.x,p.z)>73&&!isleNear(p.x,p.z))return false;if(g-a.y>.22+d*1.15&&g>a.y+.3)return false;a.x=p.x;a.z=p.z;return true}
 function slide(a,dx,dz,sw){if(!tryMove(a,a.x+dx,a.z+dz,sw))if(!tryMove(a,a.x+dx,a.z,sw))tryMove(a,a.x,a.z+dz,sw)}
-function fall(a,dt,sw){const g=ground(a.x,a.z,a.y);a.swim=!!(sw&&g<-.62);const fl=a.swim?-.58:g;
+function fall(a,dt,sw){const g=ground(a.x,a.z,a.y),bird=a.k==='huhu';a.swim=!!(sw&&!bird&&g<-.62);a.hov=!!(sw&&bird&&g<-.25);const fl=a.swim?-.58:a.hov?.72+Math.sin(U.t.value*3.2)*.09:g;
   if(a.air){a.vy-=(a.glide&&a.vy<0?3:19)*dt;if(a.glide&&a.vy<-1.5)a.vy=-1.5;a.y+=a.vy*dt;
     for(const s of MUSH)if(a.vy<0&&a.y<s.top&&a.y>s.top-.7&&Math.hypot(a.x-s.x,a.z-s.z)<.95*s.s){a.vy=11.2;a.y=s.top;s.sq=.55;a.sq=1.3;sfx.boing();FX.puff(a.x,a.y,a.z,6);a.onB&&a.onB(s);return}
     if(a.y<=fl){a.y=fl;a.air=false;a.glide=false;a.sq=.78;if(a.vy<-3)(a.swim?sfx.splash:sfx.land)(),FX.puff(a.x,a.y,a.z,a.swim?0:7);a.vy=0}}
@@ -201,8 +207,8 @@ const camGo=(p,l,k=2.2,f)=>{CAM.mode='cut';CAM.p2.set(...p);CAM.l2.set(...l);CAM
 function camFollow(cut){CAM.mode='follow';CAM.fov=50;if(cut){CAM.snap=1}}
 function camTick(dt,P){const f=CAM.fov||50;if(Math.abs(fovBase-f)>.05){fovBase=damp(fovBase,f,4,dt);setFov()}
   if(CAM.mode==='follow'&&P){if(IN.yaw||IN.pitch){CAM.yaw+=IN.yaw;CAM.pitch=clamp(CAM.pitch+IN.pitch,.08,.95);IN.yaw=IN.pitch=0}IN.drag=Math.max(0,IN.drag-dt);
-    if(P.sp>1&&!IN.drag){const d=angd(CAM.yaw,P.ry+Math.PI),s=Math.sin(d);CAM.yaw+=clamp(s*1.0,-.9,.9)*dt*(Math.abs(d)>2.6?.25:1)*Math.min(1,P.sp/4)}
-    const port=cam.aspect<.9,D=CAM.dist*(port?1.22:1),h=1.0*P.scale+(port?.35:.25);CAM.tp.set(damp(CAM.tp.x,P.x,CAM.snap?999:11,dt),damp(CAM.tp.y,P.y,CAM.snap?999:6,dt),damp(CAM.tp.z,P.z,CAM.snap?999:11,dt));
+    const psp=RIDE?Math.abs(RIDE.v):P.sp;if(psp>1&&!IN.drag){const d=angd(CAM.yaw,P.ry+Math.PI),s=Math.sin(d);CAM.yaw+=clamp(s*1.0,-.9,.9)*dt*(Math.abs(d)>2.6?.25:1)*Math.min(1,psp/4)}
+    const port=cam.aspect<.9,D=CAM.dist*(port?1.22:1)*(CAM.far=damp(CAM.far||1,RIDE?1.42:1,2.5,dt)),h=1.0*P.scale+(port?.35:.25);CAM.tp.set(damp(CAM.tp.x,P.x,CAM.snap?999:11,dt),damp(CAM.tp.y,P.y,CAM.snap?999:6,dt),damp(CAM.tp.z,P.z,CAM.snap?999:11,dt));
     const l=V3(CAM.tp.x,CAM.tp.y+h,CAM.tp.z);let d=D*(CAM.sq||1);const cp=Math.cos(CAM.pitch),dir=V3(Math.sin(CAM.yaw)*cp,Math.sin(CAM.pitch),Math.cos(CAM.yaw)*cp);
     let hit=D;for(let i=3;i<11;i++){const q=i/10*D;if(hitHouse(l.x+dir.x*q,l.y+dir.y*q,l.z+dir.z*q)){hit=Math.max(2.4,q-.5);break}}CAM.sq=CAM.snap?hit/D:damp(CAM.sq||1,hit/D,hit/D<(CAM.sq||1)?16:3,dt);d=D*CAM.sq;const p=l.clone().addScaledVector(dir,d);const gh=Math.max(ground(p.x,p.z),0)+.5;if(p.y<gh)p.y=gh;
     if(CAM.snap){CAM.p.copy(p);CAM.l.copy(l);CAM.snap=0}else{const k=1-Math.exp(-14*dt);CAM.p.lerp(p,k);CAM.l.lerp(l,k)}}
