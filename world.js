@@ -1,7 +1,7 @@
 // 마을, 캐릭터, 카메라
 let A={},PM={},W,WH,Hm;const COL=[],SPEC={};
 const world=new T.Group();scene.add(world);
-let RIDE=null,INSIDE=false;
+let RIDE=null,INSIDE=false,SPY=null;
 /* 먼바다 섬: k 이름표, n 이름, 자리, 반지름, 언덕 높이, 모양 */
 const ISLES=[{k:'palm',n:'야자나무 섬',x:-104,z:46,r:12,t:.5,p:.7},{k:'bounce',n:'통통섬',x:101,z:52,r:11,t:.35,p:2.1},{k:'gull',n:'갈매기섬',x:90,z:-80,r:9.5,t:2.3,p:4.0}];
 const sst=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
@@ -220,5 +220,5 @@ function camTick(dt,P){const f=CAM.fov||50;if(Math.abs(fovBase-f)>.05){fovBase=d
   {const sh=VH<540&&VW>VH,lw=!$('low').hidden,w=sh&&lw?($('pick').hidden?.17:.27):0;CAM.off=damp(CAM.off||0,w,6,dt);if(CAM.off>.004){cam.setViewOffset(VW,VH,0,CAM.off*VH,VW,VH)}else if(cam.view&&cam.view.enabled)cam.clearViewOffset();P3.uniforms.lo.value=CAM.off>.004?CAM.off:0}
   cam.updateMatrixWorld();if(CAM.mode==='follow'&&P){const v=V3(P.x,P.y+.8*P.scale,P.z),d=v.distanceTo(cam.position);v.project(cam);const pr=R.getPixelRatio();U.cut.value=d;U.ps.value.set((v.x*.5+.5)*VW*pr,(v.y*.5+.5)*VH*pr,Math.min(VW,VH)*.38*pr)}else if(speaker&&speaker.o.visible&&speaker.k!=='whale'&&!picking&&speaker!==N.dalsu){const v=V3(speaker.x,speaker.y+1*speaker.scale,speaker.z),d=v.distanceTo(cam.position);v.project(cam);const pr=R.getPixelRatio();U.cut.value=d+.2;U.ps.value.set((v.x*.5+.5)*VW*pr,(v.y*.5+.5)*VH*pr,Math.min(VW,VH)*.42*pr)}else U.cut.value=0}
 function furLod(){for(const k in N){const n=N[k],f=n.fur;if(!f||!n.o.visible)continue;const d=Math.hypot(n.x-cam.position.x,n.y+.8-cam.position.y,n.z-cam.position.z)/Math.max(.6,n.scale);const hi=d<(Q.ratio>.75&&Q.bloom?7.2:4);f[0].visible=hi;f[1].visible=!hi&&d<(Q.bloom?17:8)}}
-function cull(){furLod();envFor();pmx.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);frus.setFromProjectionMatrix(pmx);for(const i of INST){sphere.copy(i.sp);sphere.radius+=i.sp.radius<6?3:1;const d=cam.position.distanceTo(i.sp.center)-i.sp.radius;i.m.visible=frus.intersectsSphere(sphere)&&d<i.far&&(i.lo?(i.lo===1)===(d>(Q.bloom?30:20)):true);i.m.castShadow=i.m.cs&&i.sp.center.distanceTo(sun.target.position)-i.sp.radius<SHR*1.25}}
-function sunAt(x,y,z){const s=SKY.uniforms.sd.value,k=SHR*2/2048;sun.target.position.set(Math.round(x/k)*k,y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(s,42)}
+function cull(){furLod();envFor();pmx.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);frus.setFromProjectionMatrix(pmx);for(const i of INST){sphere.copy(i.sp);sphere.radius+=i.sp.radius<6?3:1;const d=(cam.position.distanceTo(i.sp.center)-i.sp.radius)/(SPY?SPY.k:1);i.m.visible=frus.intersectsSphere(sphere)&&d<i.far&&(i.lo?(i.lo===1)===(d>(Q.bloom?30:20)):true);i.m.castShadow=i.m.cs&&i.sp.center.distanceTo(sun.target.position)-i.sp.radius<SHR*1.25}}
+function sunAt(x,y,z){if(SPY){x=SPY.t.x;z=SPY.t.z;y=Math.max(0,ground(x,z))}const s=SKY.uniforms.sd.value,k=SHR*2/2048;sun.target.position.set(Math.round(x/k)*k,y,Math.round(z/k)*k);sun.position.copy(sun.target.position).addScaledVector(s,42)}
