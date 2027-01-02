@@ -54,6 +54,7 @@ jobs:
           git add voice voice*.bin
           git diff --cached --quiet && exit 0
           git commit -m "목소리 갱신"
+          git pull --rebase -X theirs origin master
           git push origin HEAD:master
           git push origin HEAD:gh-pages
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::사이트 갱신 요청이 안 됐어요. 게임에 새 목소리가 안 나오면 알려 주세요."

@@ -135,7 +135,7 @@ function musicTick(){if(!on()||!song||document.hidden)return;const S=SONG[song],
 /* 목소리 */
 /* 미리 녹음한 목소리: 장마다 한 묶음. 없는 대사만 기기 음성으로 읽는다 */
 const VO={m:{},st:{},src:null,an:null,lv:0,miss:[]};
-VO.load=c=>{if(c<0||c>6||VO.st[c])return VO.st[c];return VO.st[c]=fetch('voice'+c+'.bin').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{const n=new DataView(b).getUint32(0,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));for(const k in h)VO.m[k]={b,o:4+n+h[k][0],l:h[k][1],d:h[k][2]}}).catch(()=>{VO.st[c]=null})};
+VO.load=c=>{if(c<0||c>6||VO.st[c])return VO.st[c];return VO.st[c]=fetch('voice'+c+'.bin'+(window.VER?'?v='+VER:'')).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>{const n=new DataView(b).getUint32(0,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));for(const k in h)VO.m[k]={b,o:4+n+h[k][0],l:h[k][1],d:h[k][2]}}).catch(()=>{VO.st[c]=null})};
 VO.stop=()=>{VO.tk=(VO.tk||0)+1;if(VO.src){const s=VO.src;VO.src=null;s.onended=null;try{s.stop()}catch(e){}}VO.duck(1)};
 VO.duck=v=>{if(mus)mus.gain.setTargetAtTime(.34*v,AC.currentTime,.12)};
 VO.level=()=>{if(!VO.src||!VO.an)return VO.lv=0;const a=VO.buf||(VO.buf=new Uint8Array(256));VO.an.getByteTimeDomainData(a);let s=0;for(let i=0;i<256;i++){const q=(a[i]-128)/128;s+=q*q}return VO.lv=Math.min(1,Math.sqrt(s/256)*5.5)};

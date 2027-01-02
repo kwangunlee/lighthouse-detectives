@@ -328,7 +328,7 @@ def cut(path, batch, tone):
     mine, goal, up = tone
     total, ok = duration(path), 0
     for n, (l, (s, e, score)) in enumerate(zip(batch, at)):
-        if score < 0.5:
+        if score < (0.35 if l["t"].count("…") > 2 else 0.5):  # 잠꼬대는 받아쓰기가 어려워 기준을 낮춥니다
             print("   다시 녹음할 줄:", round(score, 2), l["t"][:30])
             continue
         s, e = max(0, s - 0.06, at[n - 1][1] + 0.02 if n else 0), min(total, e + 0.16)

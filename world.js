@@ -64,7 +64,7 @@ const WAT=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:U.
   float e=.12+ds*.004;float a=wv(w.xz),b=wv(w.xz+vec2(e,0.)),c=wv(w.xz+vec2(0.,e));float fl=1./(1.+ds*.022);vec3 N=normalize(vec3((a-b)/e*.30*fl,1.,(a-c)/e*.30*fl));vec3 V=normalize(cameraPosition-w);
   float fr=.03+.55*pow(1.-max(dot(V,N),0.),4.);vec3 col=mix(sh,dk,smoothstep(.1,2.7,dp+a*.5-.2))*am;col=mix(col,mix(hz,sk,.55),fr*.8);vec3 H=normalize(V+sd);col+=sc*pow(max(dot(N,H),0.),260.)*2.4*fl;
   float band=dp*3.1-t*.55+n(w.xz*.7)*1.6;float fo=smoothstep(.72,.95,fract(band))*smoothstep(1.5,.15,dp)*smoothstep(.25,.6,n(w.xz*2.2+t*.2));fo=max(fo,smoothstep(.20,.02,dp+sin(t*1.1+w.x*.3)*.05+(n(w.xz*2.6+t*.3)-.5)*.16));col=mix(col,vec3(.97,1.,1.)*(am*.75+.25),clamp(fo,0.,1.)*.85);
-  float al=mix(.52,.93,smoothstep(.0,1.5,dp));al=max(al,fo*.9);al=max(al,fr);float fg=smoothstep(fn,ff,ds);col=mix(col,fc,fg);gl_FragColor=vec4(col,mix(al,1.,fg));
+  float al=mix(.52,.93,smoothstep(.0,1.5,dp));al=mix(al,1.,smoothstep(1.3,2.7,dp));al=max(al,fo*.9);al=max(al,fr);float fg=smoothstep(fn,ff,ds);col=mix(col,fc,fg);gl_FragColor=vec4(col,mix(al,1.,fg));
   #include <tonemapping_fragment>
   #include <encodings_fragment>
   }`});
