@@ -312,13 +312,13 @@ def one_by_one(lines):
         print(f"   {k}: {len(mine)}줄, 높이 {at:.0f}Hz → 기준 {goal:.0f}Hz (x{up:.2f}){score}", flush=True)
 
 
-def cut(path, batch):
-    """묶음을 잘라 줄마다 저장합니다. 높이는 처음에 고른 기본 목소리에 가깝게 맞춥니다."""
+def cut(path, batch, tone):
+    """묶음을 잘라 줄마다 저장합니다. 높이는 처음에 고른 기본 목소리에 가깝게, 한 배역 안에서는 모두 똑같이 맞춥니다."""
     import numpy as np
     at = split(path, batch)
     if not at:
         return 0
-    mine, goal, up = tune([path], batch)
+    mine, goal, up = tone
     total, ok = duration(path), 0
     for n, (l, (s, e, score)) in enumerate(zip(batch, at)):
         if score < 0.5:
@@ -371,19 +371,22 @@ if __name__ == "__main__":
             if OPENAI:
                 one_by_one([l for l in lines if not only or l["k"] in only])
                 open_ = []
-            for b in open_:
+            def record(b):
                 f = raw_path(b)
                 if not f.exists():
-                    sound = request(b)
-                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-b:a", "128k", str(f)], input=sound, check=True)
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-b:a", "128k", str(f)], input=request(b), check=True)
                     print("녹음:", f.name, len(b), "줄", duration(f), "초", flush=True)
-                if cut(f, b) < len(b):
+                return f
+
+            for k in dict.fromkeys(b[0]["k"] for b in open_):
+                mine = [b for b in plan(lines) if b[0]["k"] == k]
+                files = [record(b) for b in mine]
+                tone = tune(files, sum(mine, []))
+                for f, b in zip(files, mine):
+                    cut(f, b, tone)
                     rest = [l for l in b if not clip(l).exists()]
-                    if len(rest) < len(b):
-                        r = raw_path(rest)
-                        if not r.exists():
-                            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-b:a", "128k", str(r)], input=request(rest), check=True)
-                        cut(r, rest)
+                    if rest and len(rest) < len(b):
+                        cut(record(rest), rest, tone)
         except Limit as e:
             print(e, "나중에 다시 실행하면 이어서 녹음해요.")
     pack(lines)
