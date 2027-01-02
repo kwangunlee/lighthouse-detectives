@@ -1,3 +1,4 @@
+CW=.006
 import numpy as np, bpy, bmesh, io, json, base64
 from skimage.measure import marching_cubes
 from PIL import Image
@@ -121,7 +122,7 @@ def build(M,lo,hi,step=.014,tris=8000,tex=1024,bones=None,ao=1.0,flat=False):
     p=pos[msk];nn=nor[msk];nn/=np.linalg.norm(nn,axis=-1,keepdims=True)+1e-9
     cols=[]
     for i in range(0,len(p),200000):
-        q=p[i:i+200000];m_=nn[i:i+200000];ds=M.dists(q);mn=ds.min(-1,keepdims=True);w=np.exp(-(ds-mn)/.006);w/=w.sum(-1,keepdims=True)
+        q=p[i:i+200000];m_=nn[i:i+200000];ds=M.dists(q);mn=ds.min(-1,keepdims=True);w=np.exp(-(ds-mn)/CW);w/=w.sum(-1,keepdims=True)
         C0=np.stack([z['c'] for z in M.parts]);c=w@C0;fur=w@np.array([z['fur'] for z in M.parts],np.float32);near=ds.argmin(-1)
         for pt in M.paints:
             k=np.clip(.5-pt['f'](q)/(2*pt['s']),0,1);k=k*k*(3-2*k)*pt['a']
