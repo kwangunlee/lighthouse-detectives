@@ -80,22 +80,29 @@ def clip(line):
     return HERE / PROVIDER / (name(line) + ".mp3")
 
 
+def chunks(mine):
+    """이야기 순서대로 한 번에 녹음할 만큼씩 묶습니다."""
+    size = sum(len(l["t"]) for l in mine)
+    parts = max(1, -(-size // BATCH))
+    out, now, used = [], [], 0
+    for l in mine:
+        now.append(l)
+        used += len(l["t"])
+        if used >= size / parts:
+            out.append(now)
+            now, used = [], 0
+    if now:
+        out.append(now)
+    return out
+
+
 def plan(lines):
-    """배역마다 이야기 순서대로 묶습니다. 어떤 대사가 이미 있는지와 상관없이 묶음이 늘 같아야 raw 를 다시 쓸 수 있습니다."""
+    """배역마다 녹음할 묶음. 이미 일부가 있으면 새로 생긴 대사만 묶습니다."""
     out = []
     for k in CAST:
         mine = [l for l in lines if l["k"] == k]
-        size = sum(len(l["t"]) for l in mine)
-        parts = max(1, -(-size // BATCH))
-        now, used = [], 0
-        for l in mine:
-            now.append(l)
-            used += len(l["t"])
-            if used >= size / parts:
-                out.append(now)
-                now, used = [], 0
-        if now:
-            out.append(now)
+        new = [l for l in mine if not clip(l).exists()]
+        out += chunks(new if len(new) < len(mine) else mine) if new else []
     return out
 
 
@@ -366,7 +373,9 @@ if __name__ == "__main__":
         if not KEY:
             raise SystemExit(KEY_NAME + " 가 없어요. 저장소 Settings > Secrets and variables > Actions 에 등록해 주세요.")
         (HERE / "raw").mkdir(exist_ok=True)
-        open_ = [b for b in plan(lines) if (not only or b[0]["k"] in only) and not all(clip(l).exists() for l in b)]
+        open_ = [b for b in plan(lines) if not only or b[0]["k"] in only]
+        tones_at = HERE / PROVIDER / "tone.json"
+        tones = json.loads(tones_at.read_text()) if tones_at.exists() else {}
         try:
             if OPENAI:
                 one_by_one([l for l in lines if not only or l["k"] in only])
@@ -379,9 +388,13 @@ if __name__ == "__main__":
                 return f
 
             for k in dict.fromkeys(b[0]["k"] for b in open_):
-                mine = [b for b in plan(lines) if b[0]["k"] == k]
+                mine = [b for b in open_ if b[0]["k"] == k]
                 files = [record(b) for b in mine]
                 tone = tune(files, sum(mine, []))
+                if k in tones:  # 나중에 더한 대사도 처음 녹음과 같은 비율로
+                    tone = (*tone[:2], tones[k])
+                tones[k] = tone[2]
+                tones_at.write_text(json.dumps(tones, indent=0))
                 for f, b in zip(files, mine):
                     cut(f, b, tone)
                     rest = [l for l in b if not clip(l).exists()]

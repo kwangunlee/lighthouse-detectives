@@ -30,6 +30,11 @@ with sync_playwright() as p:
                 pg.evaluate('''async()=>{for(const[i,m]of PZ.pc.entries()){const o=[[.35,.3],[-.35,.3],[.3,-.35],[-.3,-.35]][i],a=game.scr(m.position.x+o[0],m.position.y+o[1],m.position.z),c=game.scr(PZ.C.x+o[0],PZ.C.y+o[1],PZ.C.z+.12);game.drag('down',...a);game.drag('move',...c);game.drag('up',...c);await game.step(8)}}''');continue
             snap('beam') if last!='beam' else None;last='beam'
             pg.evaluate('''async()=>{for(let i=0;i<60&&Math.abs(WD)>.05;i++){game.drag('move',0,0,WD>0?-8:8,0);await game.step(1)}}''');snap('beam found');pg.evaluate('async()=>await game.step(40)');continue
+        if pg.evaluate("()=>game.gn>0&&!document.getElementById('pick').hidden&&document.getElementById('pick').className==='one'"):
+            g=pg.evaluate('()=>game.gn');wr=names and not any('인사 틀림' in t for _,t in names)
+            k=g+1 if wr else g
+            for _ in range(k):pg.evaluate("async()=>{document.querySelector('#pick button').click();await game.step(4)}")
+            snap(('인사 틀림 ' if wr else '인사 ')+str(g));pg.evaluate('async()=>await game.step(60)');last='';continue
         if st['pick'] and not st['busy']:
             if key!=last:
                 pg.evaluate('async()=>await game.step(50)');snap('pick '+st['txt'][:30]);last=key
@@ -51,6 +56,8 @@ with sync_playwright() as p:
         if key!=last:snap('quest '+st['q']);last=key;
         if ch==1 and '버섯' in st['q']:
             pg.evaluate('async()=>{const P=game.P;P.x=-25.5;P.z=-33.5;P.y=9;P.air=true;P.vy=0;await game.step(60)}');continue
+        if ch==1 and '딸기 케이크를 골라' in st['q']:
+            global_i=globals().get('global_i',-1)+1;x,z=[(.4,40.6),(4.4,40.6),(2.4,41.0)][global_i%3];pg.evaluate('async([x,z])=>{game.tp(x+.2,z-1.3);await game.step(6)}',[x,z]);snap('케이크 %d'%global_i);pg.evaluate('async()=>{game.act();await game.step(3)}');last='';continue
         gd=pg.evaluate("()=>game.goals.length?Math.hypot(game.P.x-game.goals[0][0],game.P.z-game.goals[0][1]):99")
         if st['act'] and st['goals'] and gd<2.6:pg.evaluate('async()=>{game.act();await game.step(2)}');continue
         if st['goals']:
