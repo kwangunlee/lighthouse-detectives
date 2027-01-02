@@ -1,6 +1,6 @@
 """등대마을 탐정단 목소리 만들기.
 
-lines.json 의 대사를 Gemini 나 OpenAI 음성으로 녹음하고, 게임이 읽는 voice0~6.bin 으로 묶습니다.
+lines.json 의 대사를 Gemini 나 OpenAI 음성으로 녹음하고, 게임이 읽는 voice0~7.bin 으로 묶습니다.
 - VOICE_PROVIDER 로 고릅니다(gemini, openai). 열쇠는 환경 변수 GOOGLE_API_KEY, OPENAI_API_KEY 로만 받습니다.
 - OpenAI 는 한 줄씩 녹음합니다. Gemini 는 요청 수를 아끼려고 한 배역의 대사 여러 줄을 한 번에 녹음해 voice/raw 에 두고
   받아쓰기와 쉬는 자리를 맞춰 한 줄씩 자릅니다. 이미 녹음한 묶음은 다시 요청하지 않습니다.
@@ -345,14 +345,16 @@ def duration(path):
 
 def pack(lines):
     used = 0
-    done = {k for k in CAST if all(clip(l).exists() for l in lines if l["k"] == k)}
-    for c in range(7):
+    # 한자 대사(7번 묶음)는 이야기 대사와 따로 셉니다. 아직 녹음 전이어도 이야기 목소리는 그대로 둡니다.
+    part = lambda l: (l["k"], l["c"] == 7)
+    done = {p for p in {part(l) for l in lines} if all(clip(l).exists() for l in lines if part(l) == p)}
+    for c in range(8):
         blob, head = bytearray(), {}
         for l in lines:
             if l["c"] != c:
                 continue
             g, b = clip(l), HERE / "base" / (l["h"] + ".mp3")
-            f = g if l["k"] in done else b
+            f = g if part(l) in done else b
             if not f.exists():
                 continue
             used += f is g
@@ -362,7 +364,7 @@ def pack(lines):
         j = json.dumps(head, ensure_ascii=False, separators=(",", ":")).encode()
         j += b" " * (-len(j) % 4)
         (ROOT / f"voice{c}.bin").write_bytes(struct.pack("<I", len(j)) + j + bytes(blob))
-    print(f"묶기 완료: {len(lines)}줄 중 {PROVIDER} {used}줄, 바뀐 배역: {", ".join(k for k in CAST if k in done) or "아직 없음"}")
+    print(f"묶기 완료: {len(lines)}줄 중 {PROVIDER} {used}줄, 바뀐 배역: {", ".join(k + (" 한자" if h else "") for k, h in sorted(done)) or "아직 없음"}")
 
 
 if __name__ == "__main__":
