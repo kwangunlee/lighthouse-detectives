@@ -1,7 +1,7 @@
 // 마을, 캐릭터, 카메라
 let A={},PM={},W,WH,Hm;const COL=[],SPEC={};
 const world=new T.Group();scene.add(world);
-let RIDE=null,INSIDE=false,SPY=null;
+let RIDE=null,INSIDE=false,SPY=null,GMK=null;
 /* 먼바다 섬: k 이름표, n 이름, 자리, 반지름, 언덕 높이, 모양 */
 const ISLES=[{k:'palm',n:'야자나무 섬',x:-104,z:46,r:12,t:.5,p:.7},{k:'bounce',n:'통통섬',x:101,z:52,r:11,t:.35,p:2.1},{k:'gull',n:'갈매기섬',x:90,z:-80,r:9.5,t:2.3,p:4.0}];
 const sst=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
@@ -16,7 +16,7 @@ function ground(x,z,y=99){if(x>200)return 0;if(Math.abs(x)>76||Math.abs(z)>76)re
 /* ---------- 마을 세우기 ---------- */
 const INST=[];const frus=new T.Frustum(),pmx=new T.Matrix4(),sphere=new T.Sphere();
 async function buildWorld(buf){const q=unpack(buf);W=q.h;const hq=q.get(Uint16Array,W.h);Hm=new Float32Array(hq.length);for(let i=0;i<hq.length;i++)Hm[i]=hq[i]/65535*13-4;
-  const N=W.N,S=W.S,gm=q.get(Uint8Array,W.grass),img=await texOf(new Blob([q.get(Uint8Array,W.img)],{type:'image/jpeg'}));W.mapURL=URL.createObjectURL(new Blob([q.get(Uint8Array,W.map)],{type:'image/jpeg'}));img.anisotropy=8;
+  const N=W.N,S=W.S,gm=GMK=q.get(Uint8Array,W.grass).slice(),img=await texOf(new Blob([q.get(Uint8Array,W.img)],{type:'image/jpeg'}));W.mapURL=URL.createObjectURL(new Blob([q.get(Uint8Array,W.map)],{type:'image/jpeg'}));img.anisotropy=8;
   // 높이와 잔디를 그래픽 장치용 그림으로
   const hf=new Uint16Array(N*N*4);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i,g=gm[Math.min(255,j/N*256|0)*256+Math.min(255,i/N*256|0)]/255;hf[k*4]=T.DataUtils.toHalfFloat(Hm[k]);hf[k*4+1]=T.DataUtils.toHalfFloat(g);hf[k*4+3]=T.DataUtils.toHalfFloat(1)}
   const ht=new T.DataTexture(hf,N,N,T.RGBAFormat,T.HalfFloatType);ht.minFilter=ht.magFilter=T.LinearFilter;ht.needsUpdate=true;

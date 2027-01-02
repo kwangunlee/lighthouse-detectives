@@ -1,0 +1,50 @@
+// 길 안내: 걸어갈 수 있는 길을 찾아 땅 위에 화살표를 깔아 준다
+const GD={land:null,sea:null,f:null,tg:null,key:'',pt:0,a:null,b:null,mix:1,im:null,len:0};
+/* 칸마다 높이와 지나가기 어려운 정도를 적어 둔 표 */
+function mkGrid(N,cs,hf,cf){const G={N,cs,o:-N*cs/2,H:new Float32Array(N*N),C:new Float32Array(N*N)};for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=G.o+(i+.5)*cs,z=G.o+(j+.5)*cs,k=j*N+i;G.H[k]=hf(x,z);G.C[k]=cf(x,z,G.H[k])}return G}
+function guideInit(){const NB={};for(const c of COL.concat(MUSH.map(m=>({x:m.x,z:m.z,r:.62*m.s,R:.62*m.s})))){if(c.x>200)continue;const R=c.R+1.5;for(let j=Math.floor(c.z-R+75);j<=c.z+R+75;j++)for(let i=Math.floor(c.x-R+75);i<=c.x+R+75;i++)if(i>=0&&j>=0&&i<150&&j<150)(NB[j*150+i]=NB[j*150+i]||[]).push(c)}
+  // 몸집 r로 그 자리에 섰을 때 벽이나 울타리에 얼마나 파묻히는지
+  const hit=(L,x,z,r)=>{let m=0;for(const c of L){const dx=x-c.x,dz=z-c.z;if(!c.box){m=Math.max(m,c.r+r-Math.hypot(dx,dz));continue}const cs=Math.cos(c.ry),sn=Math.sin(c.ry),lx=Math.abs(dx*cs-dz*sn)-c.w,lz=Math.abs(dx*sn+dz*cs)-c.d;m=Math.max(m,r-(lx>0||lz>0?Math.hypot(Math.max(lx,0),Math.max(lz,0)):Math.max(lx,lz)))}return m};
+  const G=GD.land=mkGrid(150,1,(x,z)=>ground(x,z),(x,z,h)=>{const L=NB[Math.floor(z+75)*150+Math.floor(x+75)];if(Math.hypot(x,z)>72.5||L&&hit(L,x,z,.36)>.03)return Infinity;const g=GMK[Math.min(255,(z+75)/150*256|0)*256+Math.min(255,(x+75)/150*256|0)]/255;return h<-.3?16:h<.05?1.8:1+.75*g+(L?.35:0)});
+  // 칸과 칸 사이를 울타리가 가로막는지
+  G.E=new Uint8Array(150*150);const DR=[[1,0],[1,1],[0,1],[-1,1]];for(const q in NB){const k=+q,i=k%150,j=(k/150)|0;if(G.C[k]>1e8)continue;DR.forEach(([a,b],n)=>{const X=i+a,Y=j+b;if(X<0||X>149||Y>149)return;const L=NB[k].concat(NB[Y*150+X]||[]);for(const t of[.3,.5,.7])if(hit(L,i-74.5+a*t,j-74.5+b*t,.34)>.03){G.E[k]|=1<<n;G.E[Y*150+X]|=16<<n;return}})}
+  // 다리는 옆이 아니라 양 끝으로만 오르내린다
+  for(let i=89;i<=98;i++)for(const[j,b]of[[78,-1],[79,1]])for(const a of[-1,0,1]){G.E[j*150+i]|=DBIT[a+','+b];G.E[(j+b)*150+i+a]|=DBIT[(-a||0)+','+-b]}
+GD.sea=mkGrid(122,2.5,()=>0,(x,z)=>{if(Math.hypot(x,z)>149)return Infinity;for(const[a,b]of[[0,0],[1.3,0],[-1.3,0],[0,1.3],[0,-1.3]])if(!boatOk(x+a,z+b))return Infinity;return 1});GD.sea.sea=1}
+const DBIT={'1,0':1,'1,1':2,'0,1':4,'-1,1':8,'-1,0':16,'-1,-1':32,'0,-1':64,'1,-1':128},shut=(G,k,a,b)=>!!(G.E&&G.E[k]&DBIT[a+','+b]);
+/* 도착할 곳에서 거꾸로 퍼져 나가며 모든 칸의 남은 거리를 구한다 */
+function field(G,gx,gz,r){const{N,cs,o,H,C}=G,D=new Float32Array(N*N).fill(Infinity),hp=[],hk=[];const push=(d,k)=>{let i=hp.length;hp.push(d);hk.push(k);while(i){const p=(i-1)>>1;if(hp[p]<=d)break;hp[i]=hp[p];hk[i]=hk[p];i=p}hp[i]=d;hk[i]=k},pop=()=>{const k=hk[0],d=hp.pop(),q=hk.pop(),n=hp.length;if(n){let i=0;for(;;){let c=2*i+1;if(c>=n)break;if(c+1<n&&hp[c+1]<hp[c])c++;if(hp[c]>=d)break;hp[i]=hp[c];hk[i]=hk[c];i=c}hp[i]=d;hk[i]=q}return k};
+  let S=[],m=1e9;const gi=Math.floor((gx-o)/cs),gj=Math.floor((gz-o)/cs),rr=Math.ceil(Math.max(r,60)/cs);for(let w=1;w<=rr&&!S.length;w++){for(let j=gj-w;j<=gj+w;j++)for(let i=gi-w;i<=gi+w;i++){if(i<0||j<0||i>=N||j>=N)continue;const k=j*N+i;if(C[k]<1e8){const d=Math.hypot(o+(i+.5)*cs-gx,o+(j+.5)*cs-gz);S.push([d,k]);m=Math.min(m,d)}}}
+  for(const[d,k]of S)if(d<=m+cs*.8){D[k]=d;push(d,k)}
+  while(hp.length){const d=hp[0],k=pop();if(d>D[k]+1e-4)continue;const i=k%N,j=(k/N)|0;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){if(!a&&!b)continue;const x=i+a,y=j+b;if(x<0||y<0||x>=N||y>=N)continue;const n=y*N+x;if(C[n]>1e8)continue;if(a&&b&&(C[j*N+x]>1e8||C[y*N+i]>1e8)||shut(G,k,a,b))continue;const L=(a&&b?1.4142:1)*cs,up=(H[k]-H[n])/L;if(up>.98)continue;const e=d+L*(C[n]+C[k])*.5+Math.max(0,Math.abs(up)-.25)*L*1.5;if(e<D[n]-1e-4){D[n]=e;push(e,n)}}}
+  return{G,D}}
+/* 지금 자리에서 남은 거리가 줄어드는 쪽으로 이어 길을 만든다 */
+function walkPath(F,x,z,gx,gz){const{G,D}=F,{N,cs,o,H}=G;let k=-1,bd=1e9;const ci=Math.floor((x-o)/cs),cj=Math.floor((z-o)/cs);for(let w=0;w<5&&k<0;w++)for(let j=cj-w;j<=cj+w;j++)for(let i=ci-w;i<=ci+w;i++){if(i<0||j<0||i>=N||j>=N)continue;const q=j*N+i;if(D[q]===Infinity)continue;if(G.sea){const X=o+(i+.5)*cs,Y=o+(j+.5)*cs;let c=0;for(const t of[.2,.4,.6,.8])if(!boatOk(lerp(x,X,t),lerp(z,Y,t)))c=1;if(c)continue}const e=D[q]+Math.hypot(o+(i+.5)*cs-x,o+(j+.5)*cs-z)*1.5;if(e<bd){bd=e;k=q}}if(k<0)return null;
+  const P0=[[x,z]];for(let n=0;n<400;n++){const i=k%N,j=(k/N)|0;if(n||Math.hypot(o+(i+.5)*cs-x,o+(j+.5)*cs-z)>cs*.8)P0.push([o+(i+.5)*cs,o+(j+.5)*cs]);let b=-1,m=D[k];for(let v=-1;v<2;v++)for(let u=-1;u<2;u++){if(!u&&!v)continue;const X=i+u,Y=j+v;if(X<0||Y<0||X>=N||Y>=N)continue;const q=Y*N+X;if(D[q]===Infinity||shut(G,k,u,v)||u&&v&&(G.C[j*N+X]>1e8||G.C[Y*N+i]>1e8)||(H[q]-H[k])/((u&&v?1.4142:1)*cs)>.98)continue;const e=D[q]+(u&&v?1.4142:1)*cs*(G.C[q]+G.C[k])*.5;if(D[q]<D[k]&&e<m+cs*3&&(b<0||e<bd)){b=q;bd=e}}if(b<0)break;k=b}
+  P0.push([gx,gz]);for(let s=0;s<4;s++){const Q=P0.map(p=>p.slice());for(let i=1;i<P0.length-1;i++)for(const a of[0,1])P0[i][a]=(Q[i-1][a]+Q[i][a]*2+Q[i+1][a])/4}return P0}
+function measure(L){let s=0;const c=[0];for(let i=L.length-1;i>0;i--){s+=Math.hypot(L[i][0]-L[i-1][0],L[i][1]-L[i-1][1]);c.push(s)}return{L,c,len:s}}
+/* 도착점에서 r만큼 떨어진 길 위의 자리 */
+function along(M,r){const{L,c}=M,n=L.length-1;if(r<=0)return L[n];let i=1;while(i<n&&c[i]<r)i++;const a=L[n-i+1],b=L[n-i],q=clamp((r-c[i-1])/Math.max(1e-5,c[i]-c[i-1]));return[lerp(a[0],b[0],q),lerp(a[1],b[1],q)]}
+function arrowMesh(){const sh=(k)=>{const s=new T.Shape();s.moveTo(0,.52*k);s.lineTo(.46*k,-.06*k);s.lineTo(.19*k,-.06*k);s.lineTo(.19*k,-.42*k);s.lineTo(-.19*k,-.42*k);s.lineTo(-.19*k,-.06*k);s.lineTo(-.46*k,-.06*k);s.closePath();return new T.ExtrudeGeometry(s,{depth:.05,bevelEnabled:true,bevelThickness:.03,bevelSize:.06*(k>1?1.7:1),bevelSegments:3,curveSegments:4})};
+  const A=sh(1),B=sh(1.02);B.translate(0,0,-.045);const P_=[],C=[],nm=[],c1=new T.Color('#ffd93b').convertSRGBToLinear().multiplyScalar(1.5),c0=new T.Color('#173f58').convertSRGBToLinear();for(const[g,c]of[[B,c0],[A,c1]]){const q=g.toNonIndexed?(g.index?g.toNonIndexed():g):g,p=q.attributes.position,n=q.attributes.normal;for(let i=0;i<p.count;i++){P_.push(p.getX(i),p.getZ(i),-p.getY(i));nm.push(n.getX(i),n.getZ(i),-n.getY(i));C.push(c.r,c.g,c.b)}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P_,3));g.setAttribute('normal',new T.Float32BufferAttribute(nm,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.rotateY(Math.PI);
+  const m=new T.InstancedMesh(g,new T.MeshBasicMaterial({vertexColors:true,fog:false}),14);m.frustumCulled=false;m.renderOrder=4;scene.add(m);
+  // 나무나 집에 가려진 화살표는 흐리게 비쳐 보인다
+  const h=new T.InstancedMesh(g,new T.MeshBasicMaterial({vertexColors:true,fog:false,transparent:true,opacity:.34,depthFunc:T.GreaterDepth,depthWrite:false}),14);h.instanceMatrix=m.instanceMatrix;h.frustumCulled=false;h.renderOrder=5;scene.add(h);m.gh=h;return m}
+const onMain=(x,z)=>Math.hypot(x,z)<74;
+/* 여러 곳이 있으면 하나만 골라 끝까지 안내한다 */
+function pickGoal(GS){const L=GS.filter(g=>!g.hub);if(!L.length)return GD.g=null;if(GD.g&&L.includes(GD.g)){const a=gpos(GD.g),da=Math.hypot(a.x-P.x,a.z-P.z);for(const g of L){const p=gpos(g),d=Math.hypot(p.x-P.x,p.z-P.z);if(g!==GD.g&&d<6&&d<da*.45)return GD.g=g}return GD.g}
+  let b=null,bd=1e9;for(const g of L){const p=gpos(g),d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd){bd=d;b=g}}return GD.g=b}
+function guide(dt,GS,show){if(!GD.im)GD.im=arrowMesh();const E=$('edge'),im=GD.im,g=show&&P&&!INSIDE?pickGoal(GS):null;if(!g){im.visible=im.gh.visible=false;GD.a=GD.b=null;GD.key='';if(!(WP&&Math.abs(WD)>.5))E.hidden=true;return}
+  const p=gpos(g);let x=p.x,z=p.z,mode='land',r=Math.max(1.2,(g.r||2)*.6);
+  if(RIDE)mode='sea';else if(onMain(P.x,P.z)){if(!onMain(x,z)){x=BOAT.x;z=BOAT.z;r=2.6}}else{mode='line';if(Math.hypot(x-P.x,z-P.z)>34){x=BOAT.x;z=BOAT.z}}
+  GD.pt-=dt;const key=mode+Math.round(x/1.5)+','+Math.round(z/1.5);if(key!==GD.key){GD.key=key;GD.f=mode==='line'?null:field(mode==='sea'?GD.sea:GD.land,x,z,r);GD.pt=0}
+  if(GD.pt<=0){GD.pt=.22;const L=mode==='line'?[[P.x,P.z],[x,z]]:walkPath(GD.f,P.x,P.z,x,z)||[[P.x,P.z],[x,z]];GD.a=GD.b||null;GD.b=measure(L);GD.mix=GD.a?0:1;GD.len=GD.b.len}
+  GD.mix=Math.min(1,GD.mix+dt/.2);const sea=mode==='sea',gap=sea?3.4:1.55,k=sea?2.3:1,from=sea?4.2:1.25,to=sea?38:13.5,M=GD.b,t=U.t.value,ph=(t*(sea?3:1.5))%gap,far=Math.hypot(x-P.x,z-P.z)>(g.who?2.6:2.2)+(sea?5:0);im.visible=im.gh.visible=far;let n=0;
+  if(far){const at=r=>{const q=along(M,r);if(GD.a&&GD.mix<1){const o=along(GD.a,r);return[lerp(o[0],q[0],GD.mix),lerp(o[1],q[1],GD.mix)]}return q},hy=(a,b)=>sea?.12:Math.max(ground(a,b,P.y+4),-.02)+.24;
+    GD.nr=0;for(let i=Math.max(1,Math.ceil((M.len-to+ph)/gap));n<14;i++){const r=i*gap-ph,d=M.len-r;if(d<from)break;if(d<3.4)GD.nr++;const a=at(r),f=at(Math.max(0,r-.45*k)),q=at(r+.45*k),dx=f[0]-q[0],dz=f[1]-q[1],l=Math.hypot(dx,dz)||1,y=hy(a[0],a[1]),sl=Math.atan2(hy(f[0],f[1])-hy(q[0],q[1]),l),s=k*.92*clamp((d-from)/1.1+.15)*clamp((to-d)/2.5)*(1+.08*Math.sin(t*5-d));dm.position.set(a[0],y+Math.sin(t*3+d)*.02,a[1]);dm.rotation.set(-sl,Math.atan2(dx,dz),0,'YXZ');dm.scale.setScalar(Math.max(.001,s));dm.updateMatrix();im.setMatrixAt(n++,dm.matrix)}}
+  im.count=n;im.gh.count=Math.max(0,n-(sea?0:GD.nr||0));im.instanceMatrix.needsUpdate=true;
+  // 배 위에서는 목적지가 화면 밖일 때만 가장자리 화살표로 한 번 더 알려 준다
+  if(sea&&far){const q=along(M,Math.max(0,M.len-16)),w=Math.atan2(q[0]-P.x,q[1]-P.z),c=Math.atan2(CAM.l.x-CAM.p.x,CAM.l.z-CAM.p.z),rel=angd(c,w);if(Math.abs(rel)>1.1){const a=-rel,rx=VW*.5-46,ry=VH*.5-130,s=Math.sin(a),co=Math.cos(a),K=Math.min(rx/Math.abs(s||1e-6),ry/Math.abs(co||1e-6));E.hidden=false;E.style.transform=`translate(${VW/2+s*K}px,${VH/2-co*K}px)`;E.firstElementChild.style.transform=`rotate(${a}rad)`;E.lastElementChild.textContent=''}else E.hidden=true}else if(!(WP&&Math.abs(WD)>.5))E.hidden=true}
+/* 작은 지도에도 같은 길을 그린다 */
+function guideMap(mm,Q){if(!GD.im||!GD.im.visible||!GD.b)return;const L=GD.b.L;mm.beginPath();L.forEach(([x,z],i)=>{const q=Q(x,z);i?mm.lineTo(q[0],q[1]):mm.moveTo(q[0],q[1])});mm.lineJoin=mm.lineCap='round';mm.strokeStyle='#183642';mm.lineWidth=13;mm.stroke();mm.strokeStyle='#ffd02e';mm.lineWidth=7;mm.stroke()}

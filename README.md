@@ -26,7 +26,7 @@
 
 ## 파일
 
-- `index.html` 화면 모양, `engine.js` 그리기와 소리, `world.js` 섬과 캐릭터 움직임, `story.js` 이야기와 문제, `open.js` 배·섬·사무소·친구 부탁
+- `index.html` 화면 모양, `engine.js` 그리기와 소리, `world.js` 섬과 캐릭터 움직임, `story.js` 이야기와 문제, `open.js` 배·섬·사무소·친구 부탁, `guide.js` 길 찾기와 땅 위 화살표
 - `chars.bin`, `props.bin`, `world.bin` 3D 모델과 지형
 - `voice0.bin` ~ `voice6.bin` 미리 녹음한 대사(장별)
 - `three.min.js` three.js r147 (MIT)
