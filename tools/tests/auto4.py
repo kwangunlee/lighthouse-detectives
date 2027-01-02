@@ -34,7 +34,7 @@ with sync_playwright() as p:
         if st['drag']:
             if pg.evaluate("()=>!!PZ&&PZ.pc.some(m=>!m.ok)"):
                 snap('star puzzle')
-                pg.evaluate('''async()=>{for(const[i,m]of PZ.pc.entries()){const o=[[.35,.3],[-.35,.3],[.3,-.35],[-.3,-.35]][i],a=game.scr(m.position.x+o[0],m.position.y+o[1],m.position.z),c=game.scr(PZ.C.x+o[0],PZ.C.y+o[1],PZ.C.z+.12);game.drag('down',...a);game.drag('move',...c);game.drag('up',...c);await game.step(8)}}''');continue
+                pg.evaluate('''async()=>{const q=PZ;for(const m of q.pc){if(m.ok)continue;for(let k=0;k<4&&m.rot;k++){const a=game.scr(m.position.x,m.position.y,m.position.z);game.drag('down',...a);game.drag('up',...a);await game.step(9)}const a=game.scr(m.position.x,m.position.y,q.C.z+.12),c=game.scr(q.C.x+m.cx,q.C.y+m.cy,q.C.z+.12);game.drag('down',...a);game.drag('move',(a[0]+c[0])/2,(a[1]+c[1])/2);game.drag('move',...c);game.drag('up',...c);await game.step(8)}}''');continue
             snap('beam') if last!='beam' else None;last='beam'
             pg.evaluate('''async()=>{for(let i=0;i<60&&Math.abs(WD)>.05;i++){game.drag('move',0,0,WD>0?-8:8,0);await game.step(1)}}''');snap('beam found');pg.evaluate('async()=>await game.step(40)');continue
         if pg.evaluate("()=>game.gn>0&&!document.getElementById('pick').hidden&&document.getElementById('pick').className==='one'"):
@@ -51,9 +51,9 @@ with sync_playwright() as p:
             if ch==2:
                 pg.evaluate('''async()=>{let o=[3,1,5,2,4],id=n=>[3,1,5,2,4].indexOf(n);for(let k=0;k<5;k++)if(o[k]!==k+1){const a=o[k],b=k+1;game.hit(id(a));await game.step(3);game.hit(id(b));await game.step(22);o[o.indexOf(b)]=a;o[k]=b;if(!game.tap)break}}''')
             elif ch==3:
-                pg.evaluate('''async()=>{const n=+document.getElementById('txt').textContent.match(/(\\d)번/)[1];for(const i of({2:[0,2],3:[1,0,2],4:[2,1,1,0]})[n]){game.hit(i);await game.step(10)}}''')
+                pg.evaluate('''async()=>{const S=DRQ.slice(),n0=[...document.querySelectorAll('#slots i.on')].length;if(!window.__miss){window.__miss=1;game.hit((S[0]+1)%4);await game.step(30)}else for(const i of S){if(!game.tap)break;game.hit(i);await game.step(10)}}''')
             elif ch==4:
-                pg.evaluate('''async()=>{for(const[i,n]of[2,2,1,2,2].entries())for(let k=0;k<n&&game.tap;k++){game.hit(i);await game.step(8)}}''')
+                pg.evaluate('''async()=>{for(const[i,t]of PIPE.entries())if(t.sol>=0)for(let k=0;k<8&&game.tap&&(t.ty?(t.rot-t.sol)%2:(t.rot-t.sol)%4);k++){game.hit(i);await game.step(8)}}''')
             continue
         if st['film']:
             if key!=last and st['full']:

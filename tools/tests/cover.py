@@ -15,8 +15,8 @@ with sync_playwright() as p:
               if(!wn.hidden){const B=document.getElementById('bwin');if(!vis(B))out.push([ch,'별 조각 단추 가림',B.getBoundingClientRect().bottom|0]);B.click();continue}
               if(game.tap){await game.step(50);const v=tapVis();if(v.some(x=>x!=='ok'))out.push([ch,'놀이',v]);
                 if(ch===2){const o=[3,1,5,2,4],id=n=>[3,1,5,2,4].indexOf(n);for(let k=0;k<5;k++)if(o[k]!==k+1){const a=o[k],b=k+1;game.hit(id(a));await game.step(3);game.hit(id(b));await game.step(22);o[o.indexOf(b)]=a;o[k]=b;if(!game.tap)break}}
-                else if(ch===3){const n=+document.getElementById('txt').textContent.match(/(\\d)번/)[1];for(const i of({2:[0,2],3:[1,0,2],4:[2,1,1,0]})[n]){game.hit(i);await game.step(10)}}
-                else for(const[i,n]of[2,2,1,2,2].entries())for(let k=0;k<n&&game.tap;k++){game.hit(i);await game.step(8)}
+                else if(ch===3){const S=DRQ.slice(),n0=[...document.querySelectorAll('#slots i.on')].length;if(!window.__miss){window.__miss=1;game.hit((S[0]+1)%4);await game.step(30)}else for(const i of S){if(!game.tap)break;game.hit(i);await game.step(10)}}
+                else for(const[i,t]of PIPE.entries())if(t.sol>=0)for(let k=0;k<8&&game.tap&&(t.ty?(t.rot-t.sol)%2:(t.rot-t.sol)%4);k++){game.hit(i);await game.step(8)}
                 continue}
               if(!pk.hidden&&pk.children.length&&!document.getElementById('low').hidden&&!game.busy){const bs=[...pk.querySelectorAll('button')];if(!bs.every(vis)&&!out.some(o=>o[0]===ch&&o[1]==='고르기 카드 가림'))out.push([ch,'고르기 카드 가림',bs.map(b=>{const r=b.getBoundingClientRect();return(r.top|0)+'~'+(r.bottom|0)}).join(' ')]);window._p=((window._p??-1)+1)%bs.length;bs[window._p].click();continue}
               if(game.film){game.adv();game.adv();continue}

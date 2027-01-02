@@ -26,7 +26,8 @@ i=s.index('const CHAT={');c=s[i:s.index('};',i)]
 for m in re.finditer(r"(\w+):\[((?:%s,?)+)\]"%J,c):
     for q in re.finditer(J,m[2]):add(m[1],q[1],i)
 # special templates
-for n in(2,3,4):add('toto',f'이제 네 차례야! {n}번 쳐 줘.',s.index('이제 네 차례야'))
+for n in(3,4):add('toto',f'이제 네 차례야! {n}번 쳐 줘.',s.index('이제 네 차례야'))
+add('toto','이제 네 차례야!',s.index('이제 네 차례야'))
 i=s.index("quick('bori',[");m=re.search(r"quick\('bori',\[(.*?)\]\[",s[i:])
 for q in re.finditer(J,m[1]):add('bori',q[1],i)
 L={k:v for k,v in L.items() if '${' not in k[1]}
